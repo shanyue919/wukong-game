@@ -1,0 +1,185 @@
+/* =========================================================
+ * combat.js — 战斗模块：命中判定、伤害结算、伤害飘字、
+ *             震屏、冲击波圆环、击杀计数
+ * ========================================================= */
+window.WK = window.WK || {};
+(function () {
+  'use strict';
+  const U = WK.util;
+
+  class Combat {
+    constructor(game) {
+      this.game = game;
+      this.kills = 0;
+      this.shake = 0;
+      this.hitFlash = 0;
+      this.dmgTexts = [];
+      this.rings = [];
+    }
+
+    addKill() {
+      this.kills++;
+      if (this.game.ui) this.game.ui.onKill(this.kills);
+    }
+
+    /* 玩家挥击判定 */
+    playerMelee(player, data) {
+      for (const e of this.game.enemies) {
+        if (e.dead) continue;
+        const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > data.range + e.radius + 0.5) continue;
+        const ang = Math.abs(U.angleDiff(Math.atan2(dx, dz), player.yaw));
+        if (ang > data.arc / 2) continue;
+        if (player.hitSet.has(e.id)) continue;
+        player.hitSet.add(e.id);
+        const d = dist || 1;
+        this.hitEnemy(e, data.dmg, { x: dx / d, z: dz / d }, data.kb, { heavy: !!data.heavy });
+        // 打击感：每次命中轻微震屏，重击更强
+        this.addShake(data.heavy ? 0.35 : 0.16);
+      }
+    }
+
+    /* 重击落地震击 */
+    playerSlam(player, aoe, dmg, kb) {
+      for (const e of this.game.enemies) {
+        if (e.dead) continue;
+        const dist = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        if (dist > aoe + e.radius) continue;
+        const d = dist || 1;
+        this.hitEnemy(e, dmg, { x: (e.pos.x - player.pos.x) / d, z: (e.pos.z - player.pos.z) / d }, kb, { heavy: true, quiet: true });
+      }
+      this.spawnRing(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), aoe, 0xffcc66);
+      WK.audio.play('slam');
+      player.dustPuff(1.6);
+      this.addShake(0.55);
+    }
+
+    /* 对敌人造成伤害（一击必杀作弊在此生效） */
+    hitEnemy(e, dmg, dir, kb, opts) {
+      opts = opts || {};
+      let d = dmg;
+      if (this.game.cheats.isOn('oneHit')) d = 99999;
+      this.spawnDmgNumber(e, d, opts.heavy);
+      if (!opts.quiet) WK.audio.play(opts.heavy ? 'heavyHit' : 'hit');
+      this.spawnHitSparks(e.pos.x, e.pos.y + 1.0, e.pos.z);
+      // 打击感：命中顿帧 60ms
+      this.game.hitStopT = Math.max(this.game.hitStopT, WK.CFG.player.hitStop);
+      const killed = e.takeHit(d, dir, kb);
+      if (killed) {
+        this.addKill();
+        this.addShake(0.3);
+        // 击杀回血
+        this.game.player.heal(WK.CFG.player.killHeal);
+      }
+    }
+
+    /* 敌人（或投掷物）命中玩家；fromPos 可选，用于远程伤害方向 */
+    enemyHitPlayer(e, dmg, fromPos) {
+      const p = this.game.player;
+      if (p.dead) return;
+      const ox = fromPos ? fromPos.x : (e ? e.pos.x : p.pos.x + 1);
+      const oz = fromPos ? fromPos.z : (e ? e.pos.z : p.pos.z + 1);
+      const dx = p.pos.x - ox, dz = p.pos.z - oz;
+      const dist = Math.hypot(dx, dz) || 1;
+      const applied = p.takeDamage(dmg, { x: dx / dist, z: dz / dist }, e ? e.type : 'projectile');
+      if (applied) {
+        WK.audio.play('playerHurt');
+        this.addShake(0.4);
+      }
+    }
+
+    onPlayerHurt(dmg) {
+      this.hitFlash = 1;
+      const p = this.game.player;
+      if (U.hasDOM()) {
+        const sp = U.makeTextSprite('-' + Math.round(dmg), { fontSize: 34, color: '#ff6b6b', strokeColor: 'rgba(0,0,0,0.85)', strokeWidth: 5 });
+        sp.position.set(p.pos.x + U.rand(-0.5, 0.5), p.pos.y + 2.2, p.pos.z);
+        this.game.scene.add(sp);
+        this.dmgTexts.push({ sprite: sp, t: 0, life: 0.9 });
+      }
+    }
+
+    spawnFloatText(x, y, z, text, color) {
+      if (!U.hasDOM()) return;
+      const sp = U.makeTextSprite(text, { fontSize: 30, color: color || '#ffffff', strokeColor: 'rgba(0,0,0,0.85)', strokeWidth: 5 });
+      sp.position.set(x, y, z);
+      this.game.scene.add(sp);
+      this.dmgTexts.push({ sprite: sp, t: 0, life: 0.9 });
+    }
+
+    spawnDmgNumber(e, dmg, heavy) {
+      if (!U.hasDOM()) return;
+      const sp = U.makeTextSprite('-' + Math.round(dmg), {
+        fontSize: heavy ? 38 : 28,
+        color: heavy ? '#ffd76a' : '#ffffff',
+        strokeColor: 'rgba(0,0,0,0.85)',
+        strokeWidth: 5
+      });
+      sp.position.set(e.pos.x + U.rand(-0.4, 0.4), e.pos.y + (e.type === 'wolf' ? 1.6 : 2.6), e.pos.z);
+      this.game.scene.add(sp);
+      this.dmgTexts.push({ sprite: sp, t: 0, life: 0.85 });
+    }
+
+    spawnHitSparks(x, y, z) {
+      this.game.world.sparks.burst(new THREE.Vector3(x, y, z), new THREE.Color(1, 0.85, 0.4), 10, 5, 0.45, 1.5, 8);
+    }
+
+    spawnRing(pos, radius, color) {
+      const geo = new THREE.RingGeometry(0.82, 1, 40);
+      const mat = new THREE.MeshBasicMaterial({ color: color || 0xffcc66, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.copy(pos);
+      this.game.scene.add(mesh);
+      this.rings.push({ mesh, t: 0, life: 0.5, radius });
+    }
+
+    addShake(amount) {
+      this.shake = Math.min(1, this.shake + amount);
+    }
+
+    shakeOffset(out) {
+      const m = this.shake * 0.32;
+      out.set(U.rand(-m, m), U.rand(-m, m), U.rand(-m, m));
+    }
+
+    update(dt) {
+      this.shake = Math.max(0, this.shake - dt * 3.2);
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 2.6);
+
+      for (let i = this.dmgTexts.length - 1; i >= 0; i--) {
+        const d = this.dmgTexts[i];
+        d.t += dt;
+        const p = d.t / d.life;
+        d.sprite.position.y += dt * 1.6;
+        d.sprite.material.opacity = 1 - p;
+        const s = 1 + U.easeOutQuad(Math.min(1, p * 3)) * 0.3;
+        d.sprite.scale.set(d.sprite.scale.x, s * 0.016 * 26, 1);
+        if (d.t >= d.life) {
+          this.game.scene.remove(d.sprite);
+          d.sprite.material.map.dispose();
+          d.sprite.material.dispose();
+          this.dmgTexts.splice(i, 1);
+        }
+      }
+
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const r = this.rings[i];
+        r.t += dt;
+        const p = r.t / r.life;
+        const s = U.lerp(0.5, r.radius, U.easeOutQuad(p));
+        r.mesh.scale.setScalar(s);
+        r.mesh.material.opacity = 0.8 * (1 - p);
+        if (r.t >= r.life) {
+          this.game.scene.remove(r.mesh);
+          r.mesh.geometry.dispose();
+          r.mesh.material.dispose();
+          this.rings.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  WK.Combat = Combat;
+})();

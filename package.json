@@ -1,0 +1,12 @@
+{
+  "name": "wukong-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《悟空·行者》黑风山试炼 —— 致敬《黑神话：悟空》题材的原创 Three.js 同人 3D 动作冒险游戏（全部素材程序化生成）",
+  "scripts": {
+    "test": "node test/smoke.js"
+  },
+  "dependencies": {
+    "three": "0.147.0"
+  }
+}

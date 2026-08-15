@@ -1,0 +1,6 @@
+node_modules/
+.npm-cache/
+.edge-profile*/
+test/shot-*.png
+*.log
+.DS_Store

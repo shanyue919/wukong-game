@@ -1,0 +1,317 @@
+/* =========================================================
+ * style.css — 全部界面样式（黑金水墨风格）
+ * ========================================================= */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0e14;
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#game-canvas { display: block; }
+.hidden { display: none !important; }
+
+#webgl-error {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: 560px; padding: 22px 28px; background: rgba(20, 12, 8, 0.92);
+  border: 1px solid #d4af37; border-radius: 10px; color: #f3e3b0; font-size: 15px;
+  line-height: 1.8; z-index: 99;
+}
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; left: 18px; top: 16px; width: 310px; pointer-events: none; z-index: 10; }
+.bar-wrap { margin-bottom: 8px; }
+.bar-label {
+  display: flex; justify-content: space-between; color: #e8dfc8;
+  font-size: 13px; margin-bottom: 3px; text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+}
+.bar {
+  height: 14px; background: rgba(0,0,0,0.55); border: 1px solid rgba(212,175,55,0.55);
+  border-radius: 4px; overflow: hidden;
+}
+.bar-fill { height: 100%; width: 100%; transition: width 0.15s linear; }
+.bar-fill.hp { background: linear-gradient(180deg, #e0553f, #a3251c); }
+.bar-fill.hp.low { animation: hppulse 0.8s infinite; }
+.bar-fill.mp { background: linear-gradient(180deg, #4f9de0, #1f5fa8); }
+@keyframes hppulse { 50% { filter: brightness(1.6); } }
+.stat-line { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.chip {
+  background: rgba(12,14,20,0.72); border: 1px solid rgba(212,175,55,0.5); color: #e8dfc8;
+  border-radius: 20px; padding: 3px 12px; font-size: 12px;
+}
+.chip b { color: #ffd76a; }
+.cheat-badges { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.cheat-chip {
+  background: rgba(212,175,55,0.16); border: 1px solid #d4af37; color: #ffd76a;
+  border-radius: 20px; padding: 2px 10px; font-size: 11px;
+}
+
+/* ---------- 技能栏 ---------- */
+#spell-bar {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+  display: flex; gap: 16px; z-index: 10; pointer-events: none;
+}
+.spell {
+  position: relative; width: 74px; height: 74px; border-radius: 50%;
+  border: 2px solid #d4af37; background: rgba(10,12,18,0.72);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 14px rgba(0,0,0,0.6);
+}
+.spell .cd { position: absolute; inset: 0; border-radius: 50%; }
+.spell-glyph {
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif; font-size: 30px; color: #e8dfc8;
+  text-shadow: 0 0 8px rgba(212,175,55,0.7);
+}
+.spell.ready .spell-glyph { color: #ffd76a; text-shadow: 0 0 12px rgba(255,190,60,0.9); }
+.spell.no-mana .spell-glyph { color: #7a7a80; }
+.spell-name {
+  position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: #e8dfc8; white-space: nowrap; text-shadow: 0 1px 3px #000;
+}
+.spell-key {
+  position: absolute; right: -6px; top: -8px; width: 22px; height: 22px; border-radius: 50%;
+  background: #d4af37; color: #1a1408; font-size: 12px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ---------- 准星 / 红屏 / 大字 ---------- */
+#crosshair {
+  position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: rgba(255,255,255,0.85);
+  box-shadow: 0 0 6px rgba(0,0,0,0.9); z-index: 9; pointer-events: none;
+}
+#vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 8; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(190,10,10,0.6) 100%);
+}
+#vignette.slowmo {
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(70,130,220,0.5) 100%);
+}
+
+/* ---------- 蓄力条 ---------- */
+#charge-bar {
+  position: fixed; left: 50%; top: 58%; transform: translateX(-50%);
+  width: 150px; height: 7px; background: rgba(0,0,0,0.6);
+  border: 1px solid rgba(212,175,55,0.7); border-radius: 4px; overflow: hidden;
+  z-index: 10; pointer-events: none;
+}
+#charge-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #d4af37, #ffd76a);
+  transition: width 0.05s linear;
+}
+#charge-bar.full #charge-fill { background: linear-gradient(90deg, #ff9d2e, #ffe27a); box-shadow: 0 0 12px #ffd76a; }
+#flash-text {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; z-index: 12; opacity: 0;
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif; font-size: 130px; color: #ffd76a;
+  text-shadow: 0 0 40px rgba(255,180,60,0.95), 0 0 90px rgba(255,120,30,0.6);
+}
+#flash-text.play { animation: flashfade 1.1s ease-out; }
+@keyframes flashfade {
+  0% { opacity: 1; transform: scale(1.7); }
+  22% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.82); }
+}
+
+/* ---------- 飘字提示 ---------- */
+#toasts {
+  position: fixed; top: 88px; right: 18px; display: flex; flex-direction: column;
+  gap: 8px; z-index: 20; pointer-events: none; align-items: flex-end;
+}
+.toast {
+  background: rgba(12,14,20,0.88); border: 1px solid rgba(212,175,55,0.55); color: #f3e3b0;
+  padding: 8px 14px; border-radius: 6px; font-size: 13px; max-width: 320px;
+  animation: toastin 0.2s ease-out, toastout 0.4s ease-in 2.2s forwards;
+}
+@keyframes toastin { from { opacity: 0; transform: translateX(24px); } }
+@keyframes toastout { to { opacity: 0; transform: translateY(-8px); } }
+
+/* ---------- 覆盖层 ---------- */
+.overlay {
+  position: fixed; inset: 0; background: rgba(5,8,14,0.80); z-index: 30;
+  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  color: #e8dfc8; cursor: pointer; text-align: center; padding: 20px;
+  overflow-y: auto;
+}
+.ov-title {
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif; font-size: 62px; color: #ffd76a;
+  letter-spacing: 10px; margin-bottom: 6px;
+  text-shadow: 0 0 30px rgba(212,175,55,0.6);
+}
+.ov-title.small { font-size: 44px; }
+.ov-title.death { color: #c96a5a; text-shadow: 0 0 30px rgba(160,60,40,0.6); }
+.ov-sub { font-size: 15px; color: #b8ae94; margin-bottom: 18px; letter-spacing: 2px; }
+.ov-start-btn {
+  margin-top: 20px; padding: 13px 46px; font-size: 19px; letter-spacing: 6px; color: #1a1408;
+  background: linear-gradient(180deg, #ffd76a, #d4af37); border-radius: 4px;
+  box-shadow: 0 0 24px rgba(212,175,55,0.5); cursor: pointer;
+}
+.ov-start-btn:hover { filter: brightness(1.12); }
+.ov-hint { margin-top: 18px; font-size: 13px; color: #8d8672; }
+.ov-note { margin-top: 26px; font-size: 11px; color: #6f6a5c; max-width: 640px; line-height: 1.7; }
+.controls { margin-top: 4px; }
+.controls table { border-collapse: collapse; font-size: 14px; }
+.controls td {
+  padding: 5px 14px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.07);
+  color: #cfc6ae;
+}
+.controls td:first-child { color: #ffd76a; font-weight: bold; white-space: nowrap; }
+
+/* ---------- 作弊面板 ---------- */
+#cheat-panel {
+  position: fixed; top: 0; right: -110vw; width: 352px; height: 100%;
+  background: rgba(8,10,16,0.95); border-left: 2px solid #d4af37; z-index: 40;
+  transition: right 0.25s ease; padding: 18px 16px; box-sizing: border-box;
+  overflow-y: auto; color: #e8dfc8;
+}
+#cheat-panel.open { right: 0; }
+.cp-title {
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif; font-size: 24px; color: #ffd76a;
+  letter-spacing: 3px; margin-bottom: 4px;
+}
+.cp-sub { font-size: 11px; color: #8d8672; display: block; letter-spacing: 1px; margin-top: 2px; }
+.cp-rows { margin-top: 14px; }
+.cheat-row {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; color: #eee;
+  cursor: pointer; text-align: left; font-family: inherit; font-size: 14px;
+}
+.cheat-row:hover { border-color: #d4af37; background: rgba(212,175,55,0.08); }
+.cr-left { display: flex; flex-direction: column; gap: 2px; }
+.cr-label { color: #f3e3b0; font-weight: bold; }
+.cr-desc { font-size: 11px; color: #9a9484; }
+.cheat-status {
+  min-width: 34px; text-align: center; font-weight: bold; font-size: 15px;
+  border-radius: 6px; padding: 3px 8px;
+}
+.cheat-status.on { color: #7CFC00; background: rgba(124,252,0,0.12); border: 1px solid rgba(124,252,0,0.4); }
+.cheat-status.off { color: #ff6b6b; background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.35); }
+.cp-reset {
+  width: 100%; margin-top: 6px; padding: 10px; font-size: 14px; letter-spacing: 4px;
+  background: rgba(255,107,107,0.12); color: #ff9a9a; border: 1px solid rgba(255,107,107,0.4);
+  border-radius: 8px; cursor: pointer; font-family: inherit;
+}
+.cp-reset:hover { background: rgba(255,107,107,0.22); }
+.cp-note { margin-top: 12px; font-size: 11px; color: #6f6a5c; line-height: 1.6; }
+
+/* ---------- 视角设置面板（O，左侧滑入） ---------- */
+#settings-panel {
+  position: fixed; top: 0; left: -110vw; width: 340px; height: 100%;
+  background: rgba(8,10,16,0.95); border-right: 2px solid #d4af37; z-index: 40;
+  transition: left 0.25s ease; padding: 18px 16px; box-sizing: border-box;
+  overflow-y: auto; color: #e8dfc8;
+}
+#settings-panel.open { left: 0; }
+.panel-close {
+  position: absolute; top: 10px; right: 10px; width: 34px; height: 34px;
+  border-radius: 50%; border: 1px solid #d4af37; background: rgba(212,175,55,0.12);
+  color: #ffd76a; font-size: 16px; cursor: pointer; font-family: inherit; line-height: 1;
+}
+.panel-close:hover { background: rgba(212,175,55,0.3); }
+.cp-title { padding-right: 40px; }
+.set-rows { margin-top: 14px; }
+.set-row {
+  display: flex; justify-content: space-between; align-items: center;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+}
+.set-toggle { margin-bottom: 8px; }
+.set-ctrl { display: flex; align-items: center; gap: 8px; }
+.set-btn {
+  width: 28px; height: 28px; border-radius: 6px; border: 1px solid #d4af37;
+  background: rgba(212,175,55,0.12); color: #ffd76a; font-size: 16px; font-weight: bold;
+  cursor: pointer; font-family: inherit; line-height: 1;
+}
+.set-btn:hover { background: rgba(212,175,55,0.28); }
+.set-val { color: #ffd76a; min-width: 30px; text-align: center; }
+
+/* ---------- 手机触屏控制 ---------- */
+#touch-layer {
+  position: fixed; inset: 0; z-index: 15; display: none;
+  pointer-events: auto; touch-action: none; -webkit-touch-callout: none;
+}
+body.touch-mode #touch-layer { display: block; }
+.tbtn {
+  position: absolute; pointer-events: auto; touch-action: none;
+  border-radius: 50%; border: 2px solid #d4af37;
+  background: rgba(10,12,18,0.55); color: #ffd76a;
+  font-family: inherit; font-size: 20px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center;
+  text-shadow: 0 1px 3px #000; box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}
+.tbtn:active { background: rgba(212,175,55,0.35); }
+.tbtn.small { width: 40px; height: 40px; font-size: 14px; z-index: 50; border-radius: 10px; }
+#tb-pause { right: 132px; top: 10px; }
+#tb-cheat { right: 84px; top: 10px; }
+#tb-set   { right: 36px; top: 10px; }
+#tb-light  { width: 84px; height: 84px; font-size: 28px; right: 22px; bottom: 150px; }
+#tb-heavy  { width: 64px; height: 64px; right: 138px; bottom: 62px; }
+#tb-roll   { width: 58px; height: 58px; font-size: 17px; right: 214px; bottom: 62px; }
+#tb-jump   { width: 58px; height: 58px; font-size: 17px; right: 282px; bottom: 62px; }
+#tb-parry  { width: 56px; height: 56px; font-size: 16px; right: 208px; bottom: 140px; }
+#tb-lock   { width: 56px; height: 56px; font-size: 16px; right: 276px; bottom: 140px; }
+#tb-spell1 { width: 54px; height: 54px; font-size: 15px; right: 130px; top: 62px; }
+#tb-spell2 { width: 54px; height: 54px; font-size: 15px; right: 62px; top: 62px; }
+#tb-heal   { width: 54px; height: 54px; font-size: 15px; right: 198px; top: 62px; }
+#joy-base {
+  position: absolute; display: none; width: 130px; height: 130px;
+  border-radius: 50%; border: 2px solid rgba(212,175,55,0.6);
+  background: rgba(0,0,0,0.3); pointer-events: none;
+}
+#joy-knob {
+  position: absolute; width: 56px; height: 56px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe9a8, #d4af37 70%);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+}
+#touch-hint {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  color: #e8dfc8; font-size: 12px; background: rgba(0,0,0,0.55);
+  border: 1px solid rgba(212,175,55,0.5); border-radius: 20px; padding: 4px 14px;
+  pointer-events: none; transition: opacity 1s; white-space: nowrap;
+}
+/* 手机端：隐藏底部技能栏（右上角 定/分 按钮承担，冷却状态同步到按钮） */
+body.touch-mode #spell-bar { display: none; }
+body.touch-mode #hud { width: 240px; }
+body.touch-mode .bar-wrap { margin-bottom: 6px; }
+body.touch-mode #cheat-panel { width: 88vw; }
+body.touch-mode #settings-panel { width: 88vw; }
+body.touch-mode .cheat-row { padding: 13px 12px; margin-bottom: 10px; }
+body.touch-mode .ov-title { font-size: 44px; }
+body.touch-mode .controls table { font-size: 12px; }
+body.touch-mode .controls td { padding: 3px 8px; }
+
+/* ---------- 横屏提示（竖屏时显示，旋转后自动消失） ---------- */
+#rotate-overlay {
+  position: fixed; inset: 0; z-index: 60; display: none;
+  align-items: center; justify-content: center; flex-direction: column; gap: 16px;
+  background: rgba(5,8,14,0.94); color: #ffd76a; font-size: 19px; text-align: center;
+  letter-spacing: 2px;
+}
+#rotate-overlay .rot-icon { font-size: 70px; animation: rotwiggle 1.6s ease-in-out infinite; }
+@keyframes rotwiggle {
+  0%, 35% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(90deg); }
+}
+@media (orientation: portrait) {
+  body.touch-mode #rotate-overlay { display: flex; }
+}
+/* 触屏技能按钮冷却反馈 */
+body.touch-mode .tbtn#tb-spell1, body.touch-mode .tbtn#tb-spell2 { transition: opacity 0.15s; }
+body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana { border-color: #ff6b6b; color: #ff9a9a; }
+
+/* 横屏窄高屏适配：开始界面/帮助界面缩小排版 */
+@media (orientation: landscape) {
+  body.touch-mode .ov-title { font-size: 32px; letter-spacing: 4px; }
+  body.touch-mode .ov-sub { margin-bottom: 8px; font-size: 13px; }
+  body.touch-mode .ov-note { display: none; }
+  body.touch-mode .controls td { padding: 2px 6px; font-size: 11px; }
+  body.touch-mode .ov-start-btn { margin-top: 10px; padding: 9px 30px; font-size: 15px; }
+  body.touch-mode .ov-hint { margin-top: 8px; }
+}

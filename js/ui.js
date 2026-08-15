@@ -1,0 +1,401 @@
+/* =========================================================
+ * ui.js — UI 模块：HUD（生命/法力/技能冷却/击杀数）、
+ *         准星、受击红屏、飘字提示、开始/暂停/死亡/帮助界面
+ * ========================================================= */
+window.WK = window.WK || {};
+(function () {
+  'use strict';
+  const U = WK.util;
+
+  const HELP_HTML =
+    '<h3 class="ov-sub">操作说明</h3>' +
+    '<div class="controls"><table>' +
+    '<tr><td>W / A / S / D</td><td>移动（方向键亦可）</td></tr>' +
+    '<tr><td>鼠标</td><td>转动视角（指针锁定）</td></tr>' +
+    '<tr><td>鼠标左键 / J</td><td>金箍棒连击（三段连招）</td></tr>' +
+    '<tr><td>鼠标右键 / K（按住）</td><td>重击蓄力：蓄满释放强化横扫</td></tr>' +
+    '<tr><td>R</td><td>棍花格挡：旋转棍花，弹反远程攻击</td></tr>' +
+    '<tr><td>Shift</td><td>翻滚闪避（命中前 0.3 秒内闪避触发子弹时间）</td></tr>' +
+    '<tr><td>空格</td><td>跳跃 / 二段跳</td></tr>' +
+    '<tr><td>Q</td><td>锁定 / 切换最近敌人（视角跟随）</td></tr>' +
+    '<tr><td>C</td><td>定身术（消耗 30 法力，冷却 8 秒）</td></tr>' +
+    '<tr><td>E</td><td>分身术（消耗 50 法力，冷却 12 秒）</td></tr>' +
+    '<tr><td>B（按住）</td><td>调息回血：站立不动时每秒回复 15 生命</td></tr>' +
+    '<tr><td>—</td><td>每击杀一名敌人回复 10 点生命</td></tr>' +
+    '<tr><td>F1</td><td>呼出 / 隐藏作弊菜单</td></tr>' +
+    '<tr><td>O</td><td>视角设置（灵敏度 / 反转 / 固定视角，自动保存）</td></tr>' +
+    '<tr><td>H</td><td>显示 / 隐藏本帮助</td></tr>' +
+    '<tr><td>M</td><td>静音开关</td></tr>' +
+    '<tr><td>Esc</td><td>暂停 / 释放鼠标（点击画面继续）</td></tr>' +
+    '<tr><td>R</td><td>死亡后重生</td></tr>' +
+    '</table></div>' +
+    '<div class="ov-hint">点击任意处关闭</div>';
+
+  class UI {
+    constructor(game) {
+      this.game = game;
+      this.dom = null;
+      this.toastCount = 0;
+      this.flashTimer = null;
+      this.fpsTimer = 0;
+    }
+
+    init() {
+      if (!U.hasDOM()) return;
+      const self = this;
+      this.dom = {};
+      const d = this.dom;
+
+      const hud = document.createElement('div');
+      hud.id = 'hud';
+      hud.innerHTML =
+        '<div class="bar-wrap"><div class="bar-label"><span>齐天大圣</span><span id="hp-text">100/100</span></div>' +
+        '<div class="bar"><div class="bar-fill hp" id="hp-fill"></div></div></div>' +
+        '<div class="bar-wrap"><div class="bar-label"><span>法力</span><span id="mp-text">100/100</span></div>' +
+        '<div class="bar"><div class="bar-fill mp" id="mp-fill"></div></div></div>' +
+        '<div class="stat-line"><span class="chip">斩妖 <b id="kill-count">0</b></span>' +
+        '<span class="chip">第 <b id="wave-count">1</b> 波</span>' +
+        '<span class="chip hidden" id="lock-chip">锁定：<b id="lock-name">-</b></span>' +
+        '<span class="chip hidden" id="meditate-chip">调息回血中…</span>' +
+        '<span class="chip hidden" id="speed-chip">速度 x<b id="speed-val">1</b></span>' +
+        '<span class="chip hidden" id="fps-chip"><b id="fps-val">60</b> FPS</span></div>' +
+        '<div class="cheat-badges" id="cheat-badges"></div>';
+      document.body.appendChild(hud);
+      d.hpFill = hud.querySelector('#hp-fill');
+      d.hpText = hud.querySelector('#hp-text');
+      d.mpFill = hud.querySelector('#mp-fill');
+      d.mpText = hud.querySelector('#mp-text');
+      d.killCount = hud.querySelector('#kill-count');
+      d.waveCount = hud.querySelector('#wave-count');
+      d.lockChip = hud.querySelector('#lock-chip');
+      d.lockName = hud.querySelector('#lock-name');
+      d.meditateChip = hud.querySelector('#meditate-chip');
+      d.speedChip = hud.querySelector('#speed-chip');
+      d.speedVal = hud.querySelector('#speed-val');
+      d.fpsChip = hud.querySelector('#fps-chip');
+      d.fpsVal = hud.querySelector('#fps-val');
+      d.badges = hud.querySelector('#cheat-badges');
+
+      const spellBar = document.createElement('div');
+      spellBar.id = 'spell-bar';
+      spellBar.innerHTML =
+        '<div class="spell" id="spell-freeze"><div class="cd" id="cd-freeze"></div><div class="spell-glyph">定</div>' +
+        '<div class="spell-name">定身术</div><div class="spell-key">C</div></div>' +
+        '<div class="spell" id="spell-clone"><div class="cd" id="cd-clone"></div><div class="spell-glyph">分</div>' +
+        '<div class="spell-name">分身术</div><div class="spell-key">E</div></div>';
+      document.body.appendChild(spellBar);
+      // 技能键位从配置读取
+      const keyLabel = function (code) { return String(code || '').replace('Key', ''); };
+      spellBar.querySelector('#spell-freeze .spell-key').textContent = keyLabel(WK.CFG.spells.freeze.key);
+      spellBar.querySelector('#spell-clone .spell-key').textContent = keyLabel(WK.CFG.spells.clone.key);
+      d.spellFreeze = spellBar.querySelector('#spell-freeze');
+      d.spellClone = spellBar.querySelector('#spell-clone');
+      d.cdFreeze = spellBar.querySelector('#cd-freeze');
+      d.cdClone = spellBar.querySelector('#cd-clone');
+
+      const chargeBar = document.createElement('div');
+      chargeBar.id = 'charge-bar';
+      chargeBar.className = 'hidden';
+      chargeBar.innerHTML = '<div id="charge-fill"></div>';
+      document.body.appendChild(chargeBar);
+      d.chargeBar = chargeBar;
+      d.chargeFill = chargeBar.querySelector('#charge-fill');
+
+      const crosshair = document.createElement('div');
+      crosshair.id = 'crosshair';
+      document.body.appendChild(crosshair);
+
+      const vignette = document.createElement('div');
+      vignette.id = 'vignette';
+      document.body.appendChild(vignette);
+      d.vignette = vignette;
+
+      const flash = document.createElement('div');
+      flash.id = 'flash-text';
+      document.body.appendChild(flash);
+      d.flash = flash;
+
+      const toasts = document.createElement('div');
+      toasts.id = 'toasts';
+      document.body.appendChild(toasts);
+      d.toasts = toasts;
+
+      // 横屏提示（竖屏 + 触屏模式时由 CSS 显示）
+      const rotate = document.createElement('div');
+      rotate.id = 'rotate-overlay';
+      rotate.innerHTML =
+        '<div class="rot-icon">&#128241;</div>' +
+        '<div>请将手机<b>横屏</b>游玩</div>' +
+        '<div style="font-size:13px;color:#9a9484;letter-spacing:1px">旋转设备后自动开始</div>';
+      document.body.appendChild(rotate);
+
+      // 开始界面
+      const start = document.createElement('div');
+      start.id = 'overlay-start';
+      start.className = 'overlay';
+      start.innerHTML =
+        '<div class="ov-title">悟空 · 行者</div>' +
+        '<div class="ov-sub">黑风山试炼 · 原创程序化同人动作游戏（Three.js）</div>' +
+        HELP_HTML.replace('<h3 class="ov-sub">操作说明</h3>', '<h3 class="ov-sub">操作说明</h3>') +
+        '<div class="ov-start-btn">点 击 开 始（锁定鼠标）</div>' +
+        '<div class="ov-note">本作为致敬《黑神话：悟空》题材的原创作品，模型、场景、音效均为程序化生成，不含任何第三方游戏资产。</div>';
+      start.addEventListener('click', function () { self.game.startGame(); });
+      document.body.appendChild(start);
+      d.start = start;
+
+      const pause = document.createElement('div');
+      pause.id = 'overlay-pause';
+      pause.className = 'overlay hidden';
+      pause.innerHTML = '<div class="ov-title small">游 戏 暂 停</div><div class="ov-hint">点击任意处继续（重新锁定鼠标）</div>';
+      pause.addEventListener('click', function () { self.game.resume(); });
+      document.body.appendChild(pause);
+      d.pause = pause;
+
+      const death = document.createElement('div');
+      death.id = 'overlay-death';
+      death.className = 'overlay hidden';
+      death.innerHTML = '<div class="ov-title small death">魂 归 地 府</div>' +
+        '<div class="ov-sub">妖风难渡，且回阳间再战！</div>' +
+        '<div class="ov-start-btn">按 R 键 或 点击重生</div>';
+      death.addEventListener('click', function () { self.game.respawn(); });
+      document.body.appendChild(death);
+      d.death = death;
+
+      const help = document.createElement('div');
+      help.id = 'overlay-help';
+      help.className = 'overlay hidden';
+      help.innerHTML = HELP_HTML;
+      help.addEventListener('click', function () { self.toggleHelp(false); });
+      document.body.appendChild(help);
+      d.help = help;
+
+      // 视角设置面板（O）
+      const setPanel = document.createElement('div');
+      setPanel.id = 'settings-panel';
+      setPanel.innerHTML =
+        '<button class="panel-close" id="set-close" title="关闭">&#10005;</button>' +
+        '<div class="cp-title">视角设置 <span class="cp-sub">O 键开关 · 设置自动保存在本地浏览器</span></div>' +
+        '<div class="set-rows">' +
+        '<div class="set-row"><span class="cr-left"><span class="cr-label">鼠标灵敏度</span><span class="cr-desc">转向速度倍率</span></span>' +
+        '<span class="set-ctrl"><button class="set-btn" data-act="sens-">-</button><b class="set-val" id="set-sens">1.0</b><button class="set-btn" data-act="sens+">+</button></span></div>' +
+        '<button class="cheat-row set-toggle" data-act="invertX"><span class="cr-left"><span class="cr-label">反转 X 轴</span><span class="cr-desc">鼠标左右反向</span></span><span class="cheat-status off" id="set-invertX">关</span></button>' +
+        '<button class="cheat-row set-toggle" data-act="invertY"><span class="cr-left"><span class="cr-label">反转 Y 轴</span><span class="cr-desc">鼠标上下反向</span></span><span class="cheat-status off" id="set-invertY">关</span></button>' +
+        '<button class="cheat-row set-toggle" data-act="fixedCamera"><span class="cr-left"><span class="cr-label">固定视角</span><span class="cr-desc">关闭鼠标转向，保持当前视角方向</span></span><span class="cheat-status off" id="set-fixed">关</span></button>' +
+        '<div class="set-row"><span class="cr-left"><span class="cr-label">镜头距离</span><span class="cr-desc">4 ~ 12 米</span></span>' +
+        '<span class="set-ctrl"><button class="set-btn" data-act="dist-">-</button><b class="set-val" id="set-dist">7.2</b><button class="set-btn" data-act="dist+">+</button></span></div>' +
+        '</div>' +
+        '<button class="cp-reset" id="set-reset">重置默认</button>' +
+        '<div class="cp-note">固定视角开启时自动解除锁定（Q）；WASD 仍相对视角移动。</div>';
+      document.body.appendChild(setPanel);
+      d.settingsPanel = setPanel;
+      d.setSens = setPanel.querySelector('#set-sens');
+      d.setDist = setPanel.querySelector('#set-dist');
+      d.setInvertX = setPanel.querySelector('#set-invertX');
+      d.setInvertY = setPanel.querySelector('#set-invertY');
+      d.setFixed = setPanel.querySelector('#set-fixed');
+      setPanel.querySelectorAll('.set-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.onSettingAction(btn.getAttribute('data-act'));
+        });
+      });
+      setPanel.querySelectorAll('.set-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () { self.onSettingAction(btn.getAttribute('data-act')); });
+      });
+      setPanel.querySelector('#set-reset').addEventListener('click', function () {
+        self.game.settings.reset();
+        self.refreshSettingsPanel();
+        self.toast('视角设置已重置');
+      });
+      setPanel.querySelector('#set-close').addEventListener('click', function () { self.toggleSettingsPanel(false); });
+      this.refreshSettingsPanel();
+    }
+
+    isSettingsOpen() {
+      return !!(this.dom && this.dom.settingsPanel && this.dom.settingsPanel.classList.contains('open'));
+    }
+
+    /* ---------- 视角设置 ---------- */
+    onSettingAction(act) {
+      const S = this.game.settings;
+      switch (act) {
+        case 'sens+': S.set('sens', Math.round((S.get('sens') + 0.2) * 10) / 10); break;
+        case 'sens-': S.set('sens', Math.round((S.get('sens') - 0.2) * 10) / 10); break;
+        case 'dist+': S.set('dist', Math.round(S.get('dist') + 1)); break;
+        case 'dist-': S.set('dist', Math.round(S.get('dist') - 1)); break;
+        case 'invertX': S.set('invertX', !S.get('invertX')); break;
+        case 'invertY': S.set('invertY', !S.get('invertY')); break;
+        case 'fixedCamera':
+          S.set('fixedCamera', !S.get('fixedCamera'));
+          if (S.get('fixedCamera')) this.game.lockTarget = null; // 固定视角下解除锁定
+          break;
+      }
+      WK.audio.play('uiToggle');
+      this.refreshSettingsPanel();
+    }
+
+    refreshSettingsPanel() {
+      if (!this.dom) return;
+      const S = this.game.settings;
+      const d = this.dom;
+      d.setSens.textContent = S.get('sens').toFixed(1);
+      d.setDist.textContent = S.get('dist').toFixed(1);
+      const sync = (el, on) => { el.textContent = on ? '开' : '关'; el.className = 'cheat-status ' + (on ? 'on' : 'off'); };
+      sync(d.setInvertX, S.get('invertX'));
+      sync(d.setInvertY, S.get('invertY'));
+      sync(d.setFixed, S.get('fixedCamera'));
+    }
+
+    toggleSettingsPanel(force) {
+      if (!this.dom) return;
+      const el = this.dom.settingsPanel;
+      const show = force !== undefined ? !!force : !el.classList.contains('open');
+      el.classList.toggle('open', show);
+      WK.audio.play('uiToggle');
+    }
+
+    /* ---------- 每帧刷新 ---------- */
+    update(dt) {
+      if (!this.dom) return;
+      const p = this.game.player;
+      const d = this.dom;
+
+      const hpPct = U.clamp(p.hp / p.maxHp, 0, 1);
+      d.hpFill.style.width = (hpPct * 100).toFixed(1) + '%';
+      d.hpFill.classList.toggle('low', hpPct < 0.3);
+      d.hpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
+      const mpPct = U.clamp(p.mp / p.maxMp, 0, 1);
+      d.mpFill.style.width = (mpPct * 100).toFixed(1) + '%';
+      d.mpText.textContent = Math.ceil(p.mp) + '/' + p.maxMp;
+
+      // 技能冷却环
+      const freezePct = this.game.spells.cooldownPct('freeze');
+      const clonePct = this.game.spells.cooldownPct('clone');
+      const freezeReady = this.game.spells.ready('freeze');
+      const cloneReady = this.game.spells.ready('clone');
+      const freezeMana = p.mp >= WK.CFG.spells.freeze.mana;
+      const cloneMana = p.mp >= WK.CFG.spells.clone.mana;
+      this.updateCd(d.cdFreeze, d.spellFreeze, freezePct, freezeReady, freezeMana);
+      this.updateCd(d.cdClone, d.spellClone, clonePct, cloneReady, cloneMana);
+
+      // 触屏模式：技能冷却同步到右上角 定/分 按钮
+      if (U.hasDOM() && document.body.classList.contains('touch-mode')) {
+        if (!d.tbSpell1) {
+          d.tbSpell1 = document.getElementById('tb-spell1');
+          d.tbSpell2 = document.getElementById('tb-spell2');
+        }
+        if (d.tbSpell1) {
+          d.tbSpell1.style.opacity = freezeReady ? '1' : '0.35';
+          d.tbSpell1.classList.toggle('no-mana', !freezeMana);
+          d.tbSpell2.style.opacity = cloneReady ? '1' : '0.35';
+          d.tbSpell2.classList.toggle('no-mana', !cloneMana);
+        }
+      }
+
+      d.killCount.textContent = this.game.combat.kills;
+      d.waveCount.textContent = Math.floor(this.game.combat.kills / 6) + 1;
+
+      // 锁定指示
+      const lt = this.game.lockTarget;
+      if (lt && !lt.dead) {
+        d.lockChip.classList.remove('hidden');
+        d.lockName.textContent = lt.name();
+      } else {
+        d.lockChip.classList.add('hidden');
+      }
+
+      // 调息回血指示
+      d.meditateChip.classList.toggle('hidden', !p.meditating);
+
+      // 蓄力条
+      if (p.state === 'charge') {
+        d.chargeBar.classList.remove('hidden');
+        const pct = U.clamp(p.chargeT / WK.CFG.player.maxCharge, 0, 1);
+        d.chargeFill.style.width = (pct * 100).toFixed(0) + '%';
+        d.chargeBar.classList.toggle('full', pct >= 1);
+      } else {
+        d.chargeBar.classList.add('hidden');
+      }
+
+      // 子弹时间蓝色氛围
+      d.vignette.classList.toggle('slowmo', this.game.slowT > 0);
+
+      const sm = this.game.cheats.speedMultiplier();
+      d.speedChip.classList.toggle('hidden', sm <= 1);
+      d.speedVal.textContent = sm;
+
+      this.fpsTimer += dt;
+      if (this.fpsTimer > 0.5) {
+        this.fpsTimer = 0;
+        d.fpsVal.textContent = Math.round(this.game.fps);
+      }
+
+      // 受击红屏
+      d.vignette.style.opacity = (this.game.combat.hitFlash * 0.55 + (hpPct < 0.3 ? 0.25 + Math.sin(this.game.time * 5) * 0.1 : 0)).toFixed(2);
+    }
+
+    updateCd(el, box, pct, ready, manaOk) {
+      const deg = (pct * 360).toFixed(0);
+      el.style.background = pct > 0 ? 'conic-gradient(rgba(0,0,0,0.72) ' + deg + 'deg, rgba(0,0,0,0) ' + deg + 'deg)' : 'none';
+      box.classList.toggle('ready', ready && manaOk);
+      box.classList.toggle('no-mana', !manaOk);
+    }
+
+    /* ---------- 提示 ---------- */
+    toast(msg) {
+      if (!this.dom) return;
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      this.dom.toasts.appendChild(el);
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
+    }
+
+    flashText(ch) {
+      if (!this.dom) return;
+      const el = this.dom.flash;
+      el.textContent = ch;
+      el.classList.remove('play');
+      void el.offsetWidth;
+      el.classList.add('play');
+    }
+
+    onKill(kills) {
+      if (!this.dom) return;
+      if (kills % 6 === 0) this.toast('威名远播！妖气又重了一分…（第 ' + (Math.floor(kills / 6) + 1) + ' 波）');
+    }
+
+    onCheatChanged() {
+      if (!this.dom) return;
+      const list = this.game.cheats.activeList();
+      const b = this.dom.badges;
+      b.innerHTML = '';
+      for (const d of list) {
+        const chip = document.createElement('span');
+        chip.className = 'cheat-chip';
+        chip.textContent = d.label;
+        b.appendChild(chip);
+      }
+    }
+
+    setFps(v) { this.game.fps = v; }
+
+    /* ---------- 状态同步 ---------- */
+    syncState() {
+      if (!this.dom) return;
+      const s = this.game.state;
+      this.dom.start.classList.toggle('hidden', s !== 'menu');
+      this.dom.pause.classList.toggle('hidden', s !== 'paused');
+      this.dom.death.classList.toggle('hidden', s !== 'dead');
+      if (s === 'menu') this.dom.start.classList.remove('hidden');
+    }
+
+    toggleHelp(force) {
+      if (!this.dom) return;
+      const show = force !== undefined ? force : this.dom.help.classList.contains('hidden');
+      this.dom.help.classList.toggle('hidden', !show);
+    }
+  }
+
+  WK.UI = UI;
+})();

@@ -1,0 +1,486 @@
+/* =========================================================
+ * main.js — 主循环 / 游戏状态机 / 相机 / 子系统装配
+ * ========================================================= */
+window.WK = window.WK || {};
+(function () {
+  'use strict';
+  const U = WK.util;
+
+  class Game {
+    constructor(opts) {
+      opts = opts || {};
+      this.headless = !!opts.headless;
+      this.state = 'menu';          // menu | playing | paused | dead
+      this.time = 0;
+      this.fps = 60;
+      this.fpsTimer = 0;
+      this.fpsFrames = 0;
+      this.cameraYaw = opts.cameraYaw !== undefined ? opts.cameraYaw : -Math.PI / 2;
+      this.cameraPitch = 0.36;
+      this.shakeOffset = new THREE.Vector3();
+      this._lockExitPending = false;
+      this._lockExitTimer = null;
+      this.settings = new WK.Settings();
+      this.settings.load();
+
+      // 战斗系统状态：时间缩放（子弹时间）、顿帧、锁定、投掷物
+      this.timeScale = 1;
+      this.slowT = 0;
+      this.hitStopT = 0;
+      this.lockTarget = null;
+      this.lockReticle = null;
+      this.projectiles = [];
+
+      this.scene = new THREE.Scene();
+      this.scene.background = new THREE.Color(0xa9c6d8);
+      this.scene.fog = new THREE.Fog(WK.CFG.world.fogColor, WK.CFG.world.fogNear, WK.CFG.world.fogFar);
+      this.camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 800);
+      this.camera.position.set(0, 24, 28);
+
+      if (!this.headless) {
+        try {
+          this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.12;
+          this.renderer.domElement.id = 'game-canvas';
+          document.body.appendChild(this.renderer.domElement);
+        } catch (e) {
+          this.renderer = null;
+          this.webglError = String((e && e.message) || e);
+          const err = document.createElement('div');
+          err.id = 'webgl-error';
+          err.textContent = '浏览器不支持 WebGL 或初始化失败：' + this.webglError + '（请使用最新版 Chrome / Edge / Firefox）';
+          document.body.appendChild(err);
+        }
+      }
+
+      // 子系统装配（顺序敏感：world 依赖 scene，player 依赖 world）
+      this.cheats = new WK.Cheats(this);
+      this.world = new WK.World(this);
+      this.combat = new WK.Combat(this);
+      this.player = new WK.Player(this);
+      this.spells = new WK.Spells(this);
+      this.ui = new WK.UI(this);
+      this.enemies = [];
+      this.spawnEnemies();
+
+      if (!this.headless) {
+        this.ui.init();
+        this.cheats.init();
+        this.ui.syncState();
+        if (this.renderer) {
+          WK.input.attach(this.renderer.domElement);
+          const self = this;
+          WK.input.onLockChange = function (locked) { self.onLockChange(locked); };
+          window.addEventListener('resize', function () { self.onResize(); });
+          this.startLoop();
+        }
+        // 锁定标记（金色圆环）
+        const tex = WK.util.makeRingTexture(64, '#ffd76a');
+        this.lockReticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+        this.lockReticle.visible = false;
+        this.scene.add(this.lockReticle);
+        // 手机触屏控制
+        this.touch = new WK.TouchControls(this);
+        this.touch.init();
+        // 点击面板外区域自动关闭面板（手机端友好）
+        const self = this;
+        const outsideClose = function (e) {
+          const t = e.target;
+          const inside = t && t.closest && (t.closest('#cheat-panel') || t.closest('#settings-panel') || t.closest('#tb-cheat') || t.closest('#tb-set'));
+          if (inside) return;
+          let changed = false;
+          if (self.cheats.panelOpen) { self.cheats.togglePanel(false); changed = true; }
+          if (self.ui.isSettingsOpen()) { self.ui.toggleSettingsPanel(false); changed = true; }
+          if (changed && e.cancelable) e.preventDefault();
+        };
+        document.addEventListener('click', outsideClose);
+        document.addEventListener('touchend', outsideClose);
+      }
+
+      // 调试参数：?autostart=1 直接开局（不抢指针）；?cheats=1 打开作弊面板；?help=1 打开帮助
+      const q = this.queryParams();
+      if (q.autostart) this.startGame(false);
+      if (q.cheats) this.cheats.togglePanel(true);
+      if (q.help) this.ui.toggleHelp(true);
+    }
+
+    queryParams() {
+      const out = {};
+      if (!U.hasDOM() || !window.location || !window.location.search) return out;
+      const s = window.location.search.replace(/^\?/, '');
+      for (const pair of s.split('&')) {
+        const kv = pair.split('=');
+        if (kv[0]) out[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '1');
+      }
+      return out;
+    }
+
+    /* ---------- 敌人出生 ---------- */
+    spawnEnemies() {
+      const w = this.world;
+      const ring = (ang, r) => ({ x: Math.sin(ang) * r, z: 4 + Math.cos(ang) * r });
+      const wp = (pts) => pts.map((p) => ({ x: p.x, y: w.heightAt(p.x, p.z), z: p.z }));
+      // 四只狼妖围绕演武场
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * Math.PI * 2 + 0.4;
+        const s = ring(a, 15);
+        const wps = wp([ring(a + 0.35, 19), ring(a - 0.3, 11.5), ring(a + 0.55, 21)]);
+        this.enemies.push(new WK.WolfEnemy(this, new THREE.Vector3(s.x, w.heightAt(s.x, s.z), s.z), wps));
+      }
+      // 洞府石卫
+      const cv = WK.CFG.world.cavePos;
+      const g1wps = wp([{ x: cv.x - 3, z: cv.z - 3.5 }, { x: cv.x - 0.5, z: cv.z + 3 }, { x: cv.x + 2.5, z: cv.z }]);
+      this.enemies.push(new WK.GolemEnemy(this, new THREE.Vector3(cv.x - 1, w.heightAt(cv.x - 1, cv.z), cv.z), g1wps));
+      // 东山石卫
+      const g2 = { x: 30, z: 34 };
+      const g2wps = wp([{ x: 24, z: 42 }, { x: 38, z: 30 }, { x: 34, z: 22 }]);
+      this.enemies.push(new WK.GolemEnemy(this, new THREE.Vector3(g2.x, w.heightAt(g2.x, g2.z), g2.z), g2wps));
+    }
+
+    /* ---------- 状态切换 ---------- */
+    startGame(requestLock) {
+      if (this.state !== 'menu') return;
+      this.state = 'playing';
+      WK.input.flush();
+      this.ui.syncState();
+      WK.audio.ensure();
+      if (requestLock !== false && !this.headless) {
+        WK.input.requestLock();
+        this.tryLockLandscape(); // 手机：尝试全屏 + 锁定横屏
+      }
+    }
+
+    pause() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this.ui.syncState();
+      if (!this.headless) {
+        WK.input.exitLock();
+        this._lockExitPending = true;
+        const self = this;
+        if (this._lockExitTimer) clearTimeout(this._lockExitTimer);
+        this._lockExitTimer = setTimeout(function () { self._lockExitPending = false; }, 300);
+      }
+    }
+
+    resume() {
+      if (this.state !== 'paused') return;
+      this.state = 'playing';
+      WK.input.flush();
+      this.ui.syncState();
+      if (!this.headless) {
+        WK.input.requestLock();
+        this.tryLockLandscape();
+      }
+    }
+
+    /* ---------- 手机横屏：全屏 + 屏幕方向锁定（尽力而为） ---------- */
+    tryLockLandscape() {
+      if (!U.hasDOM()) return;
+      if (!this.touch || !this.touch.active) return;
+      const so = window.screen && window.screen.orientation;
+      if (!so || !so.lock) return;
+      const lock = () => {
+        try {
+          const p = so.lock('landscape');
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      };
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        try {
+          const p = el.requestFullscreen();
+          if (p && p.then) { p.then(lock).catch(lock); } else { lock(); }
+        } catch (e) { lock(); }
+      } else {
+        lock();
+      }
+    }
+
+    onLockChange(locked) {
+      if (!locked) {
+        if (this._lockExitPending) { this._lockExitPending = false; return; }
+        if (this.state === 'playing') this.pause();
+      }
+    }
+
+    onPlayerDeath() {
+      this.state = 'dead';
+      this.ui.syncState();
+      if (!this.headless) WK.input.exitLock();
+    }
+
+    respawn() {
+      if (this.state !== 'dead') return;
+      this.player.reset();
+      this.state = 'playing';
+      WK.input.flush();
+      this.ui.syncState();
+      if (!this.headless) WK.input.requestLock();
+    }
+
+    /* ---------- 全局按键 ---------- */
+    handleGlobalKeys() {
+      const input = WK.input;
+      if (input.keyPressed('F1')) this.cheats.togglePanel();
+      if (input.keyPressed('KeyH')) this.ui.toggleHelp();
+      if (input.keyPressed('KeyM')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
+      if (input.keyPressed('KeyQ')) this.cycleLockTarget();
+      if (input.keyPressed('KeyO')) this.ui.toggleSettingsPanel();
+      if (input.keyPressed('KeyR') && this.state === 'dead') this.respawn();
+      if (input.keyPressed('Escape')) {
+        if (this.state === 'playing') this.pause();
+        else if (this.state === 'paused') this.resume();
+      }
+      for (let n = 0; n <= 9; n++) {
+        const code = 'Digit' + n;
+        if (input.keyPressed(code)) this.cheats.handleHotkey(code);
+      }
+    }
+
+    /* ---------- 锁定系统（Q）---------- */
+    cycleLockTarget() {
+      const C = WK.CFG.lock;
+      const p = this.player;
+      const dist = (e) => Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+      const cands = this.enemies.filter(function (e) { return !e.dead && dist(e) < C.maxDist; });
+      cands.sort(function (a, b) { return dist(a) - dist(b); });
+      if (cands.length === 0) {
+        if (this.lockTarget) { this.lockTarget = null; this.ui.toast('锁定解除'); }
+        return;
+      }
+      if (!this.lockTarget || cands.indexOf(this.lockTarget) < 0) {
+        this.lockTarget = cands[0];
+      } else {
+        const i = cands.indexOf(this.lockTarget);
+        this.lockTarget = cands[(i + 1) % cands.length];
+      }
+      WK.audio.play('lockon');
+      this.ui.toast('锁定：' + this.lockTarget.name());
+    }
+
+    updateLock(dt) {
+      if (this.lockTarget && this.lockTarget.dead) this.lockTarget = null;
+      if (this.lockReticle) {
+        const t = this.lockTarget;
+        if (t && !t.dead) {
+          this.lockReticle.visible = true;
+          this.lockReticle.position.set(t.pos.x, t.pos.y + (t.type === 'wolf' ? 1.9 : 3.3), t.pos.z);
+          const s = 1 + Math.sin(this.time * 6) * 0.08;
+          this.lockReticle.scale.set(s, s, 1);
+        } else {
+          this.lockReticle.visible = false;
+        }
+      }
+    }
+
+    /* ---------- 手机辅助瞄准：攻击时自动锁定最近敌人 ---------- */
+    autoLockMobile() {
+      if (this.lockTarget && !this.lockTarget.dead) return;
+      const p = this.player;
+      let best = null, bestScore = Infinity;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 14) continue;
+        const ang = Math.abs(U.angleDiff(Math.atan2(dx, dz), this.cameraYaw));
+        const score = d + (ang > 1.0 ? 8 : 0); // 优先镜头前方
+        if (score < bestScore) { bestScore = score; best = e; }
+      }
+      if (best) {
+        this.lockTarget = best;
+        this.ui.toast('自动锁定：' + best.name());
+        WK.audio.play('lockon');
+      }
+    }
+
+    /* ---------- 完美闪避：子弹时间 ---------- */
+    triggerBulletTime() {
+      this.slowT = WK.CFG.player.perfect.slowT;
+      this.timeScale = WK.CFG.player.perfect.timeScale;
+      WK.audio.play('perfect');
+      this.ui.flashText('闪');
+      this.ui.toast('完美闪避！');
+      this.world.sparks.burst(new THREE.Vector3(this.player.pos.x, this.player.pos.y + 1.2, this.player.pos.z), new THREE.Color(1, 0.85, 0.4), 24, 5, 0.8, 1.5, 2);
+      this.combat.addShake(0.2);
+    }
+
+    /* ---------- 主更新 ---------- */
+    update(dt) {
+      this.time += dt;
+
+      if (this.state === 'menu') {
+        this.updateMenuCamera(dt);
+        this.world.update(dt);
+        WK.input.beginFrame(); // 帧末清空本帧已消费的按键事件
+        return;
+      }
+      if (this.state === 'paused') { WK.input.beginFrame(); return; }
+
+      // 子弹时间与顿帧：两者都作用于游戏世界，UI/相机保持实时
+      if (this.slowT > 0) {
+        this.slowT -= dt;
+        if (this.slowT <= 0) this.slowT = 0;
+      } else {
+        this.timeScale = Math.min(1, this.timeScale + dt * 2.2);
+      }
+      let gdt = dt * this.timeScale;
+      if (this.hitStopT > 0) {
+        this.hitStopT -= dt;
+        gdt *= 0.06;
+      }
+
+      this.handleGlobalKeys();
+      this.updateLock(dt);
+      this.player.update(gdt);
+      this.spells.update(gdt);
+      for (const e of this.enemies) e.update(gdt);
+      for (const pr of this.projectiles) pr.update(gdt);
+      this.projectiles = this.projectiles.filter(function (pr) { return !pr.done; });
+      this.combat.update(gdt);
+      this.world.update(gdt);
+      this.ui.update(dt);
+      this.updateCamera(dt);
+      WK.input.beginFrame();
+    }
+
+    /* ---------- 相机 ---------- */
+    updateCamera(dt) {
+      const C = WK.CFG.camera;
+      const S = this.settings;
+      const input = WK.input;
+      const p = this.player;
+      const t = this.lockTarget;
+      const locked = !!(t && !t.dead);
+      const fixed = S.get('fixedCamera');
+      const ix = S.get('invertX') ? -1 : 1;
+      const iy = S.get('invertY') ? -1 : 1;
+      const sens = C.sens * S.get('sens');
+      if (!fixed) {
+        if (!locked) {
+          // 标准方向：鼠标右移 → 视角右转（相机绕角色顺时针）
+          this.cameraYaw -= input.mouseDX * sens * ix;
+        }
+        // 鼠标上移 → 视角抬升
+        this.cameraPitch = U.clamp(this.cameraPitch + input.mouseDY * sens * iy, C.minPitch, C.maxPitch);
+      }
+      if (locked && !fixed) {
+        // 锁定：视角自动朝向目标（镜头位于玩家背对目标一侧）
+        const la = Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+        this.cameraYaw = U.dampAngle(this.cameraYaw, la, WK.CFG.lock.cameraSmooth, dt);
+      }
+
+      const dist = S.get('dist');
+      const sinY = Math.sin(this.cameraYaw), cosY = Math.cos(this.cameraYaw);
+      const sinP = Math.sin(this.cameraPitch), cosP = Math.cos(this.cameraPitch);
+      // 相机位于角色背后（-朝向方向），俯仰抬升
+      const target = new THREE.Vector3(
+        p.pos.x - sinY * cosP * dist,
+        p.pos.y + C.height + sinP * dist,
+        p.pos.z - cosY * cosP * dist
+      );
+      // 碰撞拉近
+      const head = new THREE.Vector3(p.pos.x, p.pos.y + 1.7, p.pos.z);
+      if (this.world.rayBlocked(head.x, head.y, head.z, target.x, target.y, target.z, 0.4)) {
+        let ok = false;
+        for (let k = 10; k >= 1; k--) {
+          const t = k / 10;
+          const cx = U.lerp(head.x, target.x, t), cy = U.lerp(head.y, target.y, t), cz = U.lerp(head.z, target.z, t);
+          if (!this.world.rayBlocked(head.x, head.y, head.z, cx, cy, cz, 0.4)) { target.set(cx, cy, cz); ok = true; break; }
+        }
+        if (!ok) target.copy(head);
+      }
+      const k = Math.min(1, C.smooth * dt);
+      this.camera.position.lerp(target, k);
+      this.combat.shakeOffset(this.shakeOffset);
+      this.camera.position.add(this.shakeOffset);
+      this.camera.lookAt(p.pos.x, p.pos.y + 1.6, p.pos.z);
+
+      // 太阳阴影跟随玩家（保证任何位置都有阴影）
+      if (this.world.sun) {
+        this.world.sun.position.set(p.pos.x + 40, 90, p.pos.z + 30);
+        this.world.sun.target.position.set(p.pos.x, 0, p.pos.z);
+        this.world.sun.target.updateMatrixWorld();
+      }
+    }
+
+    updateMenuCamera(dt) {
+      const p = this.player;
+      const t = this.time;
+      this.cameraYaw = -Math.PI / 2 + Math.sin(t * 0.12) * 0.85;
+      const sinY = Math.sin(this.cameraYaw), cosY = Math.cos(this.cameraYaw);
+      const target = new THREE.Vector3(p.pos.x - sinY * 10.5, p.pos.y + 5 + Math.sin(t * 0.2) * 0.8, p.pos.z - cosY * 10.5);
+      this.camera.position.lerp(target, Math.min(1, 3 * dt));
+      this.camera.lookAt(p.pos.x, p.pos.y + 1.5, p.pos.z);
+    }
+
+    /* ---------- 渲染循环 ---------- */
+    startLoop() {
+      const self = this;
+      let last = 0;
+      const loop = (t) => {
+        requestAnimationFrame(loop);
+        let dt = (t - last) / 1000;
+        last = t;
+        if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
+        if (dt > 0.05) dt = 0.05;
+        self.fpsFrames++;
+        self.fpsTimer += dt;
+        if (self.fpsTimer >= 0.5) { self.fps = self.fpsFrames / self.fpsTimer; self.fpsFrames = 0; self.fpsTimer = 0; }
+        self.update(dt);
+        if (self.renderer) self.renderer.render(self.scene, self.camera);
+      };
+      requestAnimationFrame(loop);
+    }
+
+    onResize() {
+      if (!this.renderer) return;
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /* ---------- 测试辅助 ---------- */
+    debugSpawnEnemy(type, x, z) {
+      const e = type === 'wolf' ? new WK.WolfEnemy(this, new THREE.Vector3(x, this.world.heightAt(x, z), z), [])
+                                : new WK.GolemEnemy(this, new THREE.Vector3(x, this.world.heightAt(x, z), z), []);
+      this.enemies.push(e);
+      return e;
+    }
+  }
+
+  WK.Game = Game;
+
+  /* ---------- 无头模式（Node 冒烟测试用）---------- */
+  WK.createHeadlessGame = function (opts) {
+    return new Game(Object.assign({ headless: true }, opts || {}));
+  };
+
+  /* ---------- 浏览器启动 ---------- */
+  WK.boot = function () {
+    if (!U.hasDOM()) return;
+    try {
+      window.WK.game = new WK.Game();
+    } catch (e) {
+      console.error(e);
+      const err = document.createElement('div');
+      err.id = 'webgl-error';
+      err.textContent = '游戏初始化失败：' + (e && e.message);
+      document.body.appendChild(err);
+    }
+  };
+
+  if (U.hasDOM()) {
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', WK.boot);
+    } else {
+      WK.boot();
+    }
+  }
+})();
