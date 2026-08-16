@@ -41,7 +41,8 @@ window.WK = window.WK || {};
 
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0xa9c6d8);
-      this.scene.fog = new THREE.Fog(WK.CFG.world.fogColor, WK.CFG.world.fogNear, WK.CFG.world.fogFar);
+      // 已取消场景灰雾：此前 ground fog 会在地面上形成大面积灰雾覆盖，现改用天空/远山做远景遮挡。
+      this.scene.fog = null;
       this.camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 800);
       this.camera.position.set(0, 24, 28);
 

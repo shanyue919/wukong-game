@@ -407,7 +407,7 @@ window.WK = window.WK || {};
       this.mountains = new THREE.InstancedMesh(mGeo, mMat, mCount);
       for (let i = 0; i < mCount; i++) {
         const a = (i / mCount) * Math.PI * 2 + Math.random() * 0.3;
-        const r = 165 + Math.random() * 30;
+        const r = 430 + Math.random() * 80;   // 新地图半径约 300，远山必须放到边界之外，否则会像灰雾一样挡在地图前
         const s = 55 + Math.random() * 45;
         const h = 25 + Math.random() * 30;
         dummy.position.set(Math.sin(a) * r, h * 0.35, Math.cos(a) * r);
