@@ -681,19 +681,8 @@ window.WK = window.WK || {};
         this.scene.add(cl);
         this.clouds.push({ mesh: cl, speed: U.rand(0.4, 1.2) });
       }
-      if (U.hasDOM()) {
-        const tex = U.radialTexture(64, 'rgba(255,255,255,0.5)', 'rgba(255,255,255,0)');
-        for (let i = 0; i < 7; i++) {
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: U.rand(0.1, 0.2), depthWrite: false }));
-          const nearCave = i < 3;
-          const cx = nearCave ? C.cavePos.x : U.rand(-60, 60);
-          const cz = nearCave ? C.cavePos.z : U.rand(-60, 60);
-          sp.position.set(cx + U.rand(-8, 8), U.rand(1.2, 3.5), cz + U.rand(-8, 8));
-          sp.scale.set(U.rand(14, 26), U.rand(6, 10), 1);
-          this.scene.add(sp);
-          this.mists.push({ sprite: sp, base: sp.position.clone(), phase: Math.random() * 6 });
-        }
-      }
+      // 原“雾霭 Sprite”设计已取消：大尺寸半透明白色 Sprite 在低视角下会形成覆盖地图的灰雾。
+      // 距离雾仍由 scene.fog 提供（用于远景性能），地面附近不再生成灰雾贴片。
     }
 
     /* ---------- 碰撞查询 ---------- */
@@ -790,10 +779,6 @@ window.WK = window.WK || {};
       for (const cl of this.clouds) {
         cl.mesh.position.x += cl.speed * dt;
         if (cl.mesh.position.x > 90) cl.mesh.position.x = -90;
-      }
-      for (const m of this.mists) {
-        m.sprite.position.x = m.base.x + Math.sin(t * 0.1 + m.phase) * 3;
-        m.sprite.position.z = m.base.z + Math.cos(t * 0.12 + m.phase) * 3;
       }
       for (const c of this.crystals) {
         c.rotation.y += dt * 0.5;

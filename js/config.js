@@ -19,9 +19,9 @@ window.WK = window.WK || {};
         pondPos: { x: -120, z: -190 },
         pondR: 15,
         waterY: 0.5,
-        fogColor: 0x9fb6c8,
-        fogNear: 60,
-        fogFar: 320,
+        fogColor: 0xb8cfe0,
+        fogNear: 120,
+        fogFar: 520,
         treeCount: 160,       // 树木数量（实例化渲染）
         rockCount: 80,        // 散落岩石数量
         bambooCount: 80,      // 竹林数量
