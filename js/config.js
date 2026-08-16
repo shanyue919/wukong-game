@@ -140,6 +140,61 @@ window.WK = window.WK || {};
         // 二阶段召唤小妖上限（黑风大王咆哮唤来狼妖助战）
         summon: { interval: 12, max: 2, count: 2 }
       },
+      // 蛇妖：毒液喷射，附带中毒 debuff
+      snake: {
+        label: '蛇妖', hp: 50, radius: 0.65, speed: 2.2, chaseSpeed: 6.0, dmg: 8,
+        atkRange: 2.4, atkCd: 2.0, windup: 0.5, aggro: 16, lungeSpeed: 8, lungeTime: 0.25,
+        launchScale: 1.0, poiseMax: 16, poiseRegenDelay: 2.0, poiseRecover: 0.8,
+        ranged: { range: [4, 12], windup: 0.6, speed: 13, dmg: 6, gravity: 0, color: 0x7ac94a, size: 0.28, shape: 'wind', poisonDps: 4, poisonDur: 3 }
+      },
+      // 蝙蝠妖：空中俯冲，红色前摇
+      bat: {
+        label: '蝙蝠妖', hp: 35, radius: 0.6, speed: 1.6, chaseSpeed: 5.0, dmg: 10,
+        atkRange: 1.8, atkCd: 2.4, windup: 0.55, aggro: 18, lungeSpeed: 14, lungeTime: 0.35,
+        launchScale: 1.0, poiseMax: 12, poiseRegenDelay: 1.8, poiseRecover: 0.7, fly: true
+      },
+      // 虎先锋：迅捷三段爪击+扑击，精英
+      tiger: {
+        label: '虎先锋', hp: 300, radius: 1.0, speed: 2.8, chaseSpeed: 7.0, dmg: 15,
+        atkRange: 3.2, atkCd: 1.8, windup: 0.4, aggro: 24, lungeSpeed: 12, lungeTime: 0.4,
+        launchScale: 0.6, poiseMax: 60, poiseRegenDelay: 2.8, poiseRecover: 1.2, elite: true,
+        drop: { exp: 60, item: '虎骨' }
+      },
+      // 黑熊精：重甲慢速、范围砸地、背后弱点，精英
+      bear: {
+        label: '黑熊精', hp: 450, radius: 1.3, speed: 1.1, chaseSpeed: 3.0, dmg: 28,
+        atkRange: 3.4, atkCd: 3.2, windup: 0.9, aggro: 22, aoe: 4.5, kb: 14,
+        launchScale: 0.4, poiseMax: 90, poiseRegenDelay: 3.5, poiseRecover: 1.5, elite: true,
+        backWeak: true, drop: { exp: 100, item: '熊胆' }
+      },
+      // 牛魔王（Boss）：火焰棍法 → 牛形态冲锋/喷火
+      bull: {
+        label: '牛魔王', hp: 1200, radius: 1.5, speed: 1.0, chaseSpeed: 4.0, dmg: 25,
+        atkRange: 4.0, atkCd: 2.2, windup: 0.6, aggro: 32, aoe: 5.5, kb: 16,
+        launchScale: 0.1, poiseMax: 160, poiseRegenDelay: 4.0, poiseRecover: 1.8,
+        phase2Hp: 0.5, phase2: { atkCdMul: 0.65, chaseSpeedMul: 1.5, dmgMul: 1.35 },
+        ranged: { range: [5, 20], windup: 0.7, speed: 16, dmg: 14, gravity: 0, color: 0xff6633, size: 0.45, shape: 'wind' },
+        drop: { exp: 500, item: '避水金睛兽鬃毛' }
+      },
+      // 白骨精（Boss）：分身、白骨飞弹
+      baigu: {
+        label: '白骨精', hp: 900, radius: 1.0, speed: 1.4, chaseSpeed: 4.5, dmg: 18,
+        atkRange: 3.2, atkCd: 2.0, windup: 0.55, aggro: 30, aoe: 4.0, kb: 10,
+        launchScale: 0.3, poiseMax: 100, poiseRegenDelay: 3.5, poiseRecover: 1.4,
+        phase2Hp: 0.5, phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.3, dmgMul: 1.2 },
+        ranged: { range: [4, 18], windup: 0.6, speed: 17, dmg: 12, gravity: 0, color: 0xdddddd, size: 0.3, shape: 'rock' },
+        summon: { interval: 10, max: 2, count: 2 },
+        drop: { exp: 400, item: '白骨令' }
+      },
+      // 黄风怪（Boss）：龙卷风全场技能、三昧神风 AOE
+      huangfeng: {
+        label: '黄风怪', hp: 1000, radius: 1.2, speed: 1.2, chaseSpeed: 3.8, dmg: 22,
+        atkRange: 3.5, atkCd: 2.4, windup: 0.8, aggro: 30, aoe: 6.0, kb: 15,
+        launchScale: 0.2, poiseMax: 130, poiseRegenDelay: 4.0, poiseRecover: 1.6,
+        phase2Hp: 0.5, phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.3, dmgMul: 1.25 },
+        ranged: { range: [4, 20], windup: 0.8, speed: 15, dmg: 13, gravity: 0, color: 0xffcc55, size: 0.5, shape: 'wind' },
+        drop: { exp: 450, item: '三昧神风残卷' }
+      },
       respawnDelay: 9
     },
     spells: {
@@ -148,7 +203,7 @@ window.WK = window.WK || {};
       transform: { key: 'KeyV', mana: 50, cd: 90, duration: 20, hp: 300, dmgMul: 2 }
     },
     treasures: {
-      key: 'KeyG',           // 与 Q 锁定不冲突，使用 G 切换法宝槽
+      key: 'KeyY',           // 与 Q 锁定不冲突，Y 切换法宝槽
       useKey: 'KeyT',        // T 使用当前法宝
       list: [
         { id: 'fan', label: '芭蕉扇', cd: 12, range: 8, arc: Math.PI * 0.5, kb: 22, dmg: 12 },

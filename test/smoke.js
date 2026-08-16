@@ -75,7 +75,7 @@ function cheatsOff() {
 
 check(game.world.terrain !== undefined, '场景地形已生成');
 check(P.root instanceof THREE.Object3D, '悟空模型已创建并加入场景');
-check(game.enemies.length === 5, '敌人已生成（花果山：4 狼妖 + 1 石卫）');
+check(game.enemies.length === 7, '敌人已生成（花果山：4 狼妖 + 2 蛇妖 + 1 石卫）');
 check(game.cheats.defs.every(d => !d.on), '作弊功能默认全部关闭');
 check(game.state === 'playing', 'startGame 后状态为 playing');
 
@@ -747,7 +747,7 @@ game.cheats.set('infiniteMana', false, { quiet: true });
 
 // ---------- 法宝 ----------
 const treasureIdx0 = P.treasureIndex;
-WK.input.simulateKey('KeyG', true); tick(1); WK.input.simulateKey('KeyG', false);
+WK.input.simulateKey('KeyY', true); tick(1); WK.input.simulateKey('KeyY', false);
 check(P.treasureIndex === (treasureIdx0 + 1) % WK.CFG.treasures.list.length, '法宝槽切换');
 const wTreasure = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 3);
 wTreasure.hp = 50; wTreasure.atkCd = 999;
@@ -781,6 +781,22 @@ wCounter.hp = 500; wCounter.atkCd = 999;
 WK.input.simulateButton(2, true); tick(1); WK.input.simulateButton(2, false);
 tick(2);
 check(P.counterT === 0 && P.attackData && P.attackData.counter === true, '识破反击触发（完美闪避/弹反后重击）');
+
+// ---------- 妖怪图鉴 / 新妖怪类型 ----------
+clearEnemies();
+P.teleport(0, undefined, 0);
+P.attackT = 0; P.attackStage = -1; P.attackData = null;
+game.cameraYaw = 0; P.yaw = 0;
+const wSnake = game.debugSpawnEnemy('snake', P.pos.x, P.pos.z + 2);
+wSnake.hp = 1; wSnake.atkCd = 999; wSnake.freeze(5);
+game.cheats.set('oneHit', true, { quiet: true });
+WK.input.simulateButton(0, true); tick(10); WK.input.simulateButton(0, false); tick(5);
+check(game.codex.snake === true && game.exp > 0, '击败蛇妖解锁图鉴并获取经验');
+game.cheats.set('oneHit', false, { quiet: true });
+const wTiger = game.debugSpawnEnemy('tiger', P.pos.x, P.pos.z + 2);
+check(wTiger.isElite === true && wTiger.name() === '虎先锋', '虎先锋精英生成');
+const wBear = game.debugSpawnEnemy('bear', P.pos.x, P.pos.z + 2);
+check(wBear.cfg.backWeak === true, '黑熊精背后弱点配置');
 
 // ---------- AI 长跑稳定性 ----------
 let stable = true;

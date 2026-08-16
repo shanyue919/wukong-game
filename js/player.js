@@ -206,6 +206,8 @@ window.WK = window.WK || {};
       this.dead = false;
 
       this.counterT = 0;         // 识破反击窗口（完美闪避/弹反成功后 2 秒）
+      this.poisonT = 0;          // 中毒剩余时间
+      this.poisonDps = 0;        // 中毒每秒伤害
 
       // 酒葫芦
       const G = WK.CFG.player.gourd;
@@ -306,6 +308,13 @@ window.WK = window.WK || {};
         this.transformT = Math.max(0, this.transformT - dt);
         this.transformHp = Math.max(0, this.transformHp);
         if (this.transformT <= 0 || this.transformHp <= 0) this.endTransform();
+      }
+
+      // 中毒持续伤害
+      if (this.poisonT > 0) {
+        this.poisonT = Math.max(0, this.poisonT - dt);
+        this.hp = Math.max(0, this.hp - this.poisonDps * dt);
+        if (this.hp <= 0 && !this.dead) this.die();
       }
 
       if (!this.dead) this.mp = Math.min(this.maxMp, this.mp + C.mpRegen * dt);
@@ -984,7 +993,13 @@ window.WK = window.WK || {};
       );
     }
 
-    /* ---------- 回复 ---------- */
+    /* ---------- 回复 / 中毒 ---------- */
+    applyPoison(dps, dur) {
+      this.poisonDps = Math.max(this.poisonDps, dps || 0);
+      this.poisonT = Math.max(this.poisonT, dur || 0);
+      this.game.ui.toast('中毒！持续掉血');
+    }
+
     heal(amount) {
       if (this.dead) return 0;
       const before = this.hp;
@@ -1069,6 +1084,8 @@ window.WK = window.WK || {};
       this.combo = 0;
       this.comboBuffer = false;
       this.counterT = 0;
+      this.poisonT = 0;
+      this.poisonDps = 0;
       this.gourdCharges = WK.CFG.player.gourd.maxCharges;
       this.gourdCd = 0;
       this.transformT = 0;

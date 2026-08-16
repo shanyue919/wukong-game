@@ -95,6 +95,9 @@ window.WK = window.WK || {};
       this.beadsCollected = 0;
       this.chestsOpened = 0;
       this.minimapOpen = false;
+      this.codexOpen = false;
+      this.codex = {};
+      this.exp = 0;
       this.regionChangeCd = 0;
       this.shrineCd = 0;
       const qMid = this.queryParams();
@@ -215,18 +218,21 @@ window.WK = window.WK || {};
       const defs = {
         huaguo: [
           { type: 'wolf', count: 4, radius: 80 },
+          { type: 'snake', count: 2, radius: 60 },
           { type: 'golem', count: 1, radius: 60 }
         ],
         pansidong: [
-          { type: 'wolf', count: 3, radius: 80 },
-          { type: 'golem', count: 1, radius: 60 }
+          { type: 'snake', count: 3, radius: 80 },
+          { type: 'bat', count: 2, radius: 60 },
+          { type: 'tiger', count: 1, radius: 60 }
         ],
         huoyan: [
-          { type: 'golem', count: 2, radius: 60 },
+          { type: 'bat', count: 2, radius: 60 },
+          { type: 'bear', count: 1, radius: 60 },
           { type: 'wolf', count: 2, radius: 70 }
         ],
         shuilian: [
-          { type: 'boss', count: 1, radius: 30 }
+          { type: 'bull', count: 1, radius: 30 }
         ]
       };
       for (const def of (defs[region] || [])) {
@@ -238,9 +244,25 @@ window.WK = window.WK || {};
           if (Math.abs(x) > WK.CFG.world.bounds - 10 || Math.abs(z) > WK.CFG.world.bounds - 10) continue;
           const pos = new THREE.Vector3(x, w.heightAt(x, z), z);
           if (def.type === 'wolf') this.enemies.push(new WK.WolfEnemy(this, pos, []));
+          else if (def.type === 'snake') this.enemies.push(new WK.SnakeEnemy(this, pos, []));
+          else if (def.type === 'bat') this.enemies.push(new WK.BatEnemy(this, pos, []));
+          else if (def.type === 'tiger') this.enemies.push(new WK.TigerEnemy(this, pos, []));
+          else if (def.type === 'bear') this.enemies.push(new WK.BearEnemy(this, pos, []));
           else if (def.type === 'golem') this.enemies.push(new WK.GolemEnemy(this, pos, []));
           else if (def.type === 'boss') {
             const boss = new WK.BossEnemy(this, pos, []);
+            this.enemies.push(boss);
+            this.boss = boss;
+          } else if (def.type === 'bull') {
+            const boss = new WK.BullBoss(this, pos, []);
+            this.enemies.push(boss);
+            this.boss = boss;
+          } else if (def.type === 'baigu') {
+            const boss = new WK.BoneBoss(this, pos, []);
+            this.enemies.push(boss);
+            this.boss = boss;
+          } else if (def.type === 'huangfeng') {
+            const boss = new WK.WindBoss(this, pos, []);
             this.enemies.push(boss);
             this.boss = boss;
           }
@@ -338,6 +360,7 @@ window.WK = window.WK || {};
       if (input.keyPressed('F3')) { this.fpsMeterOn = !this.fpsMeterOn; this.ui.toast('帧率显示：' + (this.fpsMeterOn ? '开' : '关')); }
       if (input.keyPressed('KeyH')) this.ui.toggleHelp();
       if (input.keyPressed('KeyM')) { this.minimapOpen = !this.minimapOpen; this.ui.toggleMinimap(this.minimapOpen); }
+      if (input.keyPressed('KeyG')) { this.codexOpen = !this.codexOpen; this.ui.toggleCodex(this.codexOpen); }
       if (input.keyPressed('KeyN')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
       if (input.keyPressed('KeyQ')) this.cycleLockTarget();
       if (input.keyPressed('KeyO')) this.ui.toggleSettingsPanel();
@@ -689,8 +712,15 @@ window.WK = window.WK || {};
       const pos = new THREE.Vector3(x, this.world.heightAt(x, z), z);
       let e;
       if (type === 'wolf') e = new WK.WolfEnemy(this, pos, []);
+      else if (type === 'snake') e = new WK.SnakeEnemy(this, pos, []);
+      else if (type === 'bat') e = new WK.BatEnemy(this, pos, []);
+      else if (type === 'tiger') e = new WK.TigerEnemy(this, pos, []);
+      else if (type === 'bear') e = new WK.BearEnemy(this, pos, []);
       else if (type === 'golem') e = new WK.GolemEnemy(this, pos, []);
       else if (type === 'boss') { e = new WK.BossEnemy(this, pos, []); this.boss = e; }
+      else if (type === 'bull') { e = new WK.BullBoss(this, pos, []); this.boss = e; }
+      else if (type === 'baigu') { e = new WK.BoneBoss(this, pos, []); this.boss = e; }
+      else if (type === 'huangfeng') { e = new WK.WindBoss(this, pos, []); this.boss = e; }
       else e = new WK.WolfEnemy(this, pos, []);
       this.enemies.push(e);
       return e;

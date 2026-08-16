@@ -23,7 +23,8 @@ window.WK = window.WK || {};
     '<tr><td>C</td><td>定身术（消耗 30 法力，冷却 8 秒，Boss 1 秒）</td></tr>' +
     '<tr><td>E</td><td>处决（低血量+定身/硬直）/ 毫毛分身（3 个分身 12 秒）</td></tr>' +
     '<tr><td>V</td><td>变身术：巨猿 20 秒独立血条，攻击翻倍</td></tr>' +
-    '<tr><td>G / T</td><td>法宝：G 切换 / T 使用（芭蕉扇、定风珠）</td></tr>' +
+    '<tr><td>Y / T</td><td>法宝：Y 切换 / T 使用（芭蕉扇、定风珠）</td></tr>' +
+    '<tr><td>G</td><td>妖怪图鉴：查看已击败妖怪</td></tr>' +
     '<tr><td>B（按住）</td><td>调息回血：站立不动时每秒回复 15 生命</td></tr>' +
     '<tr><td>—</td><td>每击杀一名敌人回复 10 点生命</td></tr>' +
     '<tr><td>F1</td><td>呼出 / 隐藏作弊菜单</td></tr>' +
@@ -132,6 +133,17 @@ window.WK = window.WK || {};
       d.minimap = minimap;
       d.minimapCanvas = minimap.querySelector('#minimap-canvas');
       d.minimapCtx = d.minimapCanvas.getContext('2d');
+
+      // 妖怪图鉴（G 开关）
+      const codexPanel = document.createElement('div');
+      codexPanel.id = 'codex-panel';
+      codexPanel.className = 'hidden';
+      codexPanel.innerHTML =
+        '<div class="cp-title">妖怪图鉴 <span class="cp-sub">G 开关 · 击败解锁</span></div>' +
+        '<div class="codex-list" id="codex-list"></div>';
+      document.body.appendChild(codexPanel);
+      d.codexPanel = codexPanel;
+      d.codexList = codexPanel.querySelector('#codex-list');
 
       const spellBar = document.createElement('div');
       spellBar.id = 'spell-bar';
@@ -381,6 +393,36 @@ window.WK = window.WK || {};
       for (const b of w.beads) { if (!b.taken) { ctx.fillStyle = '#ffaa33'; ctx.fillRect(half + b.x * 0.35 - 2, half + b.z * 0.35 - 2, 4, 4); } }
       for (const c of w.chests) { if (!c.opened) { ctx.fillStyle = '#d4af37'; ctx.fillRect(half + c.x * 0.35 - 3, half + c.z * 0.35 - 3, 6, 6); } }
       for (const s of w.shrines) { ctx.fillStyle = '#7CFC00'; ctx.fillRect(half + s.x * 0.35 - 3, half + s.z * 0.35 - 3, 6, 6); }
+    }
+
+    toggleCodex(open) {
+      if (!this.dom) return;
+      this.dom.codexPanel.classList.toggle('hidden', !open);
+      if (open) this.refreshCodex();
+    }
+
+    refreshCodex() {
+      if (!this.dom) return;
+      const list = this.dom.codexList;
+      list.innerHTML = '';
+      const names = {
+        wolf: ['狼妖', '山林小妖，成群撕咬，速度快'], snake: ['蛇妖', '毒液喷射，使目标中毒'],
+        bat: ['蝙蝠妖', '空中俯冲，攻击前有红色前摇'], tiger: ['虎先锋', '迅捷三段爪击+扑击'],
+        bear: ['黑熊精', '重甲慢速，背后是弱点'], golem: ['石卫', '洞府守将，重锤砸地'],
+        boss: ['黑风大王', '黑风山妖王，二阶段狂暴'], bull: ['牛魔王', '火焰棍法，半血后牛形态'],
+        baigu: ['白骨精', '召唤分身，白骨飞弹'], huangfeng: ['黄风怪', '龙卷风全场技能']
+      };
+      const all = Object.keys(WK.CFG.enemies).filter(k => names[k]);
+      for (const k of all) {
+        const unlocked = this.game.codex[k];
+        const row = document.createElement('div');
+        row.className = 'codex-entry' + (unlocked ? '' : ' locked');
+        row.innerHTML = unlocked
+          ? '<b>' + names[k][0] + '</b><span>' + names[k][1] + '</span>'
+          : '<b>？？？</b><span>尚未击败，无法解锁</span>';
+        list.appendChild(row);
+      }
+      this.dom.codexList.insertAdjacentHTML('afterbegin', '<div class="codex-hint">收集进度：' + Object.keys(this.game.codex).length + ' / ' + all.length + '</div>');
     }
 
     /* ---------- 每帧刷新 ---------- */

@@ -120,6 +120,14 @@ window.WK = window.WK || {};
         this.game.player.heal(WK.CFG.player.killHeal);
         // 精英/Boss 恢复酒葫芦次数
         if (e.isBoss || e.type === 'golem') this.game.player.addGourdCharge();
+        // 图鉴解锁 + 掉落
+        if (!this.game.codex[e.type]) {
+          this.game.codex[e.type] = true;
+          this.game.ui.toast('图鉴解锁：' + e.name());
+        }
+        const drop = (e.cfg && e.cfg.drop) || { exp: 10, item: ['兽皮','妖丹','碎骨'][Math.floor(Math.random()*3)] };
+        this.game.exp += drop.exp || 0;
+        this.game.ui.toast('掉落：' + (drop.item || '物品') + '（经验 +' + (drop.exp || 0) + '）');
       }
     }
 

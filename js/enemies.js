@@ -54,8 +54,9 @@ window.WK = window.WK || {};
       // 挑空状态（第四段轻击挑空 / 立棍等）
       this.airborne = false;
       this.velY = 0;
-      // Boss 标记与阶段（普通敌人保持默认）
-      this.isBoss = type === 'boss';
+      // Boss/精英标记与阶段（普通敌人保持默认）
+      this.isBoss = type === 'boss' || type === 'bull' || type === 'baigu' || type === 'huangfeng';
+      this.isElite = !!C.elite;
       this.phase = 1;
       this.bossMove = null;
 
@@ -490,7 +491,7 @@ window.WK = window.WK || {};
     buildMesh() {}
     updateModel() {}
 
-    name() { return this.type === 'wolf' ? '狼妖' : '石卫'; }
+    name() { return this.cfg.label || (this.type === 'wolf' ? '狼妖' : '石卫'); }
 
     /* 是否可被处决：低血量 + 定身/硬直/破防 */
     canExecute() {
@@ -727,7 +728,7 @@ window.WK = window.WK || {};
       if (this.lungeT > 0) this.lungeT -= dt;
     }
 
-    name() { return WK.CFG.enemies.boss.label; }
+    name() { return this.cfg.label || WK.CFG.enemies.boss.label; }
 
     moveToward(target, speed, dt) {
       if (this.phase >= 2) speed *= this.cfg.phase2.chaseSpeedMul;
@@ -866,7 +867,7 @@ window.WK = window.WK || {};
     }
 
     updatePhase() {
-      const target = this.hp / this.maxHp <= WK.CFG.enemies.boss.phase2Hp ? 2 : 1;
+      const target = this.hp / this.maxHp <= (this.cfg.phase2Hp || 0.5) ? 2 : 1;
       if (target !== this.phase) {
         this.phase = target;
         if (target === 2) this.onPhase2();
@@ -986,6 +987,276 @@ window.WK = window.WK || {};
     }
   }
 
+  /* ================= 蛇妖（毒液/中毒） ================= */
+  class SnakeEnemy extends EnemyBase {
+    constructor(game, pos, waypoints) { super(game, 'snake', pos, waypoints); }
+
+    buildMesh() {
+      const green = new THREE.MeshStandardMaterial({ color: 0x3f9e4a, roughness: 0.8, flatShading: true });
+      const belly = new THREE.MeshStandardMaterial({ color: 0xc8e6a0, roughness: 0.8, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0xffcc33, emissiveIntensity: 1.2 });
+      this.materials = [green, belly, eyeM];
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 1.0, 6, 8), green);
+      body.rotation.x = Math.PI / 2;
+      body.position.y = 0.35;
+      root.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), green);
+      head.position.set(0, 0.55, 0.7);
+      root.add(head);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), eyeM);
+      eyeL.position.set(-0.1, 0.68, 0.86);
+      root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.1; root.add(eyeR);
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root;
+      this.bodyMesh = body;
+    }
+
+    updateModel(dt, speed) {
+      this.runPhase += dt * (3 + speed * 2);
+      this.bodyMesh.rotation.z = Math.sin(this.runPhase) * 0.25;
+      if (this.state === 'windup') this.bodyMesh.scale.y = 0.8;
+      else this.bodyMesh.scale.y = U.damp(this.bodyMesh.scale.y, 1, 8, dt);
+    }
+
+    executeStrike(player, dist) {
+      if (this.windupRanged) {
+        this.throwT = 0.25;
+        this.launchProjectile(player);
+        this.state = 'recover';
+        this.recoverT = 0.5;
+        this.atkCd = this.cfg.atkCd;
+        return;
+      }
+      this.lungeT = this.cfg.lungeTime;
+      this.lungeHit = false;
+      const dir = new THREE.Vector3(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z).normalize();
+      this.vel.copy(dir.multiplyScalar(this.cfg.lungeSpeed));
+      this.state = 'recover';
+      this.recoverT = 0.4;
+      this.atkCd = this.cfg.atkCd;
+      WK.audio.play('whoosh');
+    }
+  }
+
+  /* ================= 蝙蝠妖（俯冲/红前摇） ================= */
+  class BatEnemy extends EnemyBase {
+    constructor(game, pos, waypoints) { super(game, 'bat', pos, waypoints); }
+
+    buildMesh() {
+      const dark = new THREE.MeshStandardMaterial({ color: 0x3a2a3a, roughness: 0.9, flatShading: true });
+      const wingM = new THREE.MeshStandardMaterial({ color: 0x2a1a2a, roughness: 0.9, side: THREE.DoubleSide, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0xff3322, emissiveIntensity: 1.5 });
+      this.materials = [dark, wingM, eyeM];
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), dark);
+      body.position.y = 0.6;
+      root.add(body);
+      const wingGeo = new THREE.PlaneGeometry(0.8, 0.5);
+      const wingL = new THREE.Mesh(wingGeo, wingM);
+      wingL.position.set(-0.45, 0.7, 0); wingL.rotation.z = 0.4;
+      root.add(wingL);
+      const wingR = wingL.clone(); wingR.position.x = 0.45; wingR.rotation.z = -0.4; root.add(wingR);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), eyeM); eyeL.position.set(-0.1, 0.72, 0.18); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.1; root.add(eyeR);
+      this.wings = [wingL, wingR];
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root;
+      this.bodyMesh = body;
+    }
+
+    updateModel(dt, speed) {
+      this.runPhase += dt * (6 + speed);
+      const flap = Math.sin(this.runPhase * 6) * 0.6;
+      for (const w of this.wings) w.rotation.z += (w.position.x < 0 ? 0.3 : -0.3) * Math.sin(this.runPhase * 6) * dt * 10;
+      this.bodyMesh.position.y = 0.6 + Math.sin(this.game.time * 3) * 0.15;
+      if (this.state === 'windup') {
+        if (Math.random() < dt * 20) {
+          this.game.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 0.8, this.pos.z), new THREE.Color(1, 0.1, 0.1), 4, 2, 0.4, 1, 5);
+        }
+      }
+    }
+
+    executeStrike(player, dist) {
+      this.lungeT = this.cfg.lungeTime;
+      this.lungeHit = false;
+      const dir = new THREE.Vector3(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z).normalize();
+      this.vel.copy(dir.multiplyScalar(this.cfg.lungeSpeed));
+      this.state = 'recover';
+      this.recoverT = 0.5;
+      this.atkCd = this.cfg.atkCd;
+      this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.8, this.pos.z), 1.2, 0xff2222);
+      WK.audio.play('whoosh');
+    }
+  }
+
+  /* ================= 虎先锋（精英） ================= */
+  class TigerEnemy extends EnemyBase {
+    constructor(game, pos, waypoints) { super(game, 'tiger', pos, waypoints); }
+
+    buildMesh() {
+      const fur = new THREE.MeshStandardMaterial({ color: 0xc46a2a, roughness: 0.9, flatShading: true });
+      const fur2 = new THREE.MeshStandardMaterial({ color: 0x8a4520, roughness: 0.9, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0xffaa33, emissiveIntensity: 1.5 });
+      this.materials = [fur, fur2, eyeM];
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.1, 6, 10), fur);
+      body.rotation.x = Math.PI / 2;
+      body.position.y = 0.7;
+      root.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.5), fur);
+      head.position.set(0, 0.85, 0.9);
+      root.add(head);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), eyeM); eyeL.position.set(-0.12, 0.95, 1.1); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.12; root.add(eyeR);
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root;
+      this.bodyMesh = body;
+    }
+
+    updateModel(dt, speed) {
+      this.runPhase += dt * (5 + speed * 2.5);
+      const s = Math.sin(this.runPhase) * U.clamp(speed / 4, 0.2, 1);
+      this.bodyMesh.position.y = 0.7 + Math.abs(s) * 0.05;
+      if (this.state === 'windup') this.bodyMesh.scale.y = 0.82;
+      else this.bodyMesh.scale.y = U.damp(this.bodyMesh.scale.y, 1, 8, dt);
+    }
+
+    executeStrike(player, dist) {
+      this.lungeT = this.cfg.lungeTime;
+      this.lungeHit = false;
+      const dir = new THREE.Vector3(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z).normalize();
+      this.vel.copy(dir.multiplyScalar(this.cfg.lungeSpeed));
+      this.state = 'recover';
+      this.recoverT = 0.4;
+      this.atkCd = this.cfg.atkCd;
+      WK.audio.play('growl');
+    }
+  }
+
+  /* ================= 黑熊精（精英/背后弱点） ================= */
+  class BearEnemy extends EnemyBase {
+    constructor(game, pos, waypoints) { super(game, 'bear', pos, waypoints); }
+
+    buildMesh() {
+      const dark = new THREE.MeshStandardMaterial({ color: 0x3a2a2a, roughness: 1, flatShading: true });
+      const dark2 = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, roughness: 1, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0xff3322, emissiveIntensity: 1.5 });
+      this.materials = [dark, dark2, eyeM];
+      const root = new THREE.Group();
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.3, 8, 10), dark);
+      torso.position.y = 1.4;
+      root.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), dark2);
+      head.position.set(0, 2.2, 0.5);
+      root.add(head);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), eyeM); eyeL.position.set(-0.18, 2.3, 0.8); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.18; root.add(eyeR);
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root;
+      this.torsoMesh = torso;
+    }
+
+    updateModel(dt, speed) {
+      this.runPhase += dt * (2 + speed * 2);
+      const s = Math.sin(this.runPhase) * U.clamp(speed / 3, 0.1, 1);
+      this.torsoMesh.position.y = 1.4 + Math.abs(s) * 0.08;
+      if (this.state === 'windup') this.torsoMesh.rotation.x = U.damp(this.torsoMesh.rotation.x, -0.4, 8, dt);
+      else this.torsoMesh.rotation.x = U.damp(this.torsoMesh.rotation.x, 0, 6, dt);
+    }
+
+    executeStrike(player, dist) {
+      const C = this.cfg;
+      this.slamT = 0.5;
+      this.state = 'recover';
+      this.recoverT = 0.7;
+      this.atkCd = C.atkCd;
+      WK.audio.play('slam');
+      this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.2, this.pos.z), C.aoe, 0xffaa66);
+      this.game.combat.addShake(0.8);
+      const nowDist = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+      if (nowDist < C.aoe + this.radius) {
+        this.game.combat.enemyHitPlayer(this, C.dmg, null, { ground: true });
+      }
+    }
+
+    takeHit(dmg, dir, kb, opts) {
+      if (this.cfg.backWeak && dir) {
+        const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+        const atk = new THREE.Vector3(dir.x, 0, dir.z);
+        if (fw.dot(atk) > 0.25) dmg = Math.round(dmg * 1.5);
+      }
+      return super.takeHit(dmg, dir, kb, opts);
+    }
+  }
+
+  /* ================= 牛魔王 / 白骨精 / 黄风怪（Boss 外观/机制简化） ================= */
+  class BullBoss extends BossEnemy {
+    constructor(game, pos, waypoints) { super(game, 'bull', pos, waypoints); }
+    buildMesh() {
+      const red = new THREE.MeshStandardMaterial({ color: 0x8a2a1a, roughness: 0.8, flatShading: true });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x3a1a1a, roughness: 0.9, flatShading: true });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xc9a84a, roughness: 0.5, metalness: 0.7 });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0505, emissive: 0xff4422, emissiveIntensity: 1.6 });
+      this.materials = [red, dark, gold, eyeM];
+      const root = new THREE.Group();
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.8, 1.6, 8, 10), red);
+      torso.position.y = 2.0; root.add(torso);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.9), dark);
+      head.position.set(0, 2.7, 0.9); root.add(head);
+      const hornGeo = new THREE.ConeGeometry(0.16, 0.8, 6);
+      const hornL = new THREE.Mesh(hornGeo, gold); hornL.position.set(-0.35, 3.2, 0.8); hornL.rotation.z = 0.3; root.add(hornL);
+      const hornR = hornL.clone(); hornR.position.x = 0.35; hornR.rotation.z = -0.3; root.add(hornR);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 4), eyeM); eyeL.position.set(-0.2, 2.9, 1.2); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.2; root.add(eyeR);
+      this.arms = [new THREE.Group(), new THREE.Group()];
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root; this.torsoMesh = torso; this.headMesh = head;
+    }
+  }
+
+  class BoneBoss extends BossEnemy {
+    constructor(game, pos, waypoints) { super(game, 'baigu', pos, waypoints); }
+    buildMesh() {
+      const bone = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.9, flatShading: true });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x2a2a3a, roughness: 0.9, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x0a0a1a, emissive: 0x88ccff, emissiveIntensity: 1.6 });
+      this.materials = [bone, dark, eyeM];
+      const root = new THREE.Group();
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.5), bone);
+      torso.position.y = 1.8; root.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), bone);
+      head.position.set(0, 2.9, 0.1); root.add(head);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), eyeM); eyeL.position.set(-0.14, 2.95, 0.32); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.14; root.add(eyeR);
+      this.arms = [new THREE.Group(), new THREE.Group()];
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root; this.torsoMesh = torso; this.headMesh = head;
+    }
+  }
+
+  class WindBoss extends BossEnemy {
+    constructor(game, pos, waypoints) { super(game, 'huangfeng', pos, waypoints); }
+    buildMesh() {
+      const yellow = new THREE.MeshStandardMaterial({ color: 0xc9a84a, roughness: 0.8, flatShading: true });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x5a4a2a, roughness: 0.9, flatShading: true });
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0xffcc33, emissiveIntensity: 1.6 });
+      this.materials = [yellow, dark, eyeM];
+      const root = new THREE.Group();
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.7, 1.5, 8, 10), yellow);
+      torso.position.y = 1.9; root.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), dark);
+      head.position.set(0, 2.7, 0.6); root.add(head);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), eyeM); eyeL.position.set(-0.18, 2.8, 0.85); root.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.18; root.add(eyeR);
+      this.arms = [new THREE.Group(), new THREE.Group()];
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      this.root = root; this.torsoMesh = torso; this.headMesh = head;
+    }
+  }
+
+
   // 狼妖的突进命中在基类 update 中处理
   const origUpdate = EnemyBase.prototype.update;
   EnemyBase.prototype.update = function (dt) {
@@ -1006,6 +1277,13 @@ window.WK = window.WK || {};
   WK.WolfEnemy = WolfEnemy;
   WK.GolemEnemy = GolemEnemy;
   WK.BossEnemy = BossEnemy;
+  WK.SnakeEnemy = SnakeEnemy;
+  WK.BatEnemy = BatEnemy;
+  WK.TigerEnemy = TigerEnemy;
+  WK.BearEnemy = BearEnemy;
+  WK.BullBoss = BullBoss;
+  WK.BoneBoss = BoneBoss;
+  WK.WindBoss = WindBoss;
 
   /* ================= 远程投掷物（妖风/投石，可被棍花弹反） ================= */
   class Projectile {
@@ -1019,6 +1297,8 @@ window.WK = window.WK || {};
       this.speed = rc.speed || 12;
       this.gravity = rc.gravity || 0;
       this.dmg = rc.dmg || 10;
+      this.poisonDps = rc.poisonDps || 0;
+      this.poisonDur = rc.poisonDur || 0;
       this.pos = from.clone();
       this.vel = dir.clone().multiplyScalar(this.speed);
       this.vel.y = rc.gravity ? 4.2 : 0;
@@ -1087,6 +1367,7 @@ window.WK = window.WK || {};
           const dy = (p.pos.y + 1) - this.pos.y;
           if (dx * dx + dz * dz < 0.75 * 0.75 && Math.abs(dy) < 1.7) {
             this.game.combat.enemyHitPlayer(this.source, this.dmg, this.pos);
+            if (this.poisonDur > 0) this.game.player.applyPoison(this.poisonDps, this.poisonDur);
             this.burst();
           }
         }

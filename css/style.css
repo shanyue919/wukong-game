@@ -389,3 +389,19 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
   pointer-events: none; z-index: 25; overflow: hidden;
 }
 #minimap canvas { display: block; }
+
+/* ---------- 妖怪图鉴 ---------- */
+#codex-panel {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(420px, 88vw); max-height: 70vh; overflow-y: auto;
+  background: rgba(8,10,16,0.95); border: 1px solid #d4af37; border-radius: 10px;
+  padding: 18px; z-index: 45; color: #e8dfc8;
+}
+.codex-hint { font-size: 13px; color: #ffd76a; margin-bottom: 10px; }
+.codex-entry {
+  display: flex; justify-content: space-between; gap: 10px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px;
+}
+.codex-entry.locked { opacity: 0.5; }
+.codex-entry b { color: #ffd76a; white-space: nowrap; }

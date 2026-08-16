@@ -86,7 +86,7 @@ window.WK = window.WK || {};
       bindBtn('#tb-cheat', () => game.cheats.togglePanel());
       bindBtn('#tb-set', () => game.ui.toggleSettingsPanel());
         bindBtn('#tb-transform', () => input.simulateKey('KeyV', true), () => input.simulateKey('KeyV', false));
-        bindBtn('#tb-treasure', () => input.simulateKey('KeyG', true), () => input.simulateKey('KeyG', false));
+        bindBtn('#tb-treasure', () => input.simulateKey('KeyY', true), () => input.simulateKey('KeyY', false));
 
       // ---- 摇杆 + 视角（多点触控，按 identifier 跟踪）----
       layer.addEventListener('touchstart', (e) => {
