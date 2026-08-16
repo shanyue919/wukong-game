@@ -20,6 +20,10 @@ window.WK = window.WK || {};
       this.shakeOffset = new THREE.Vector3();
       this._lockExitPending = false;
       this._lockExitTimer = null;
+      // 性能监控 / 基准模式（F3 帧率表；?bench=1 输出基准数据到 DOM）
+      this.fpsMeterOn = false;
+      this.bench = { enabled: false, frames: 0, t0: 0, done: false };
+      this.qualityTier = 'auto'; // 画质分级（自动/高/中/低）
       this.settings = new WK.Settings();
       this.settings.load();
 
@@ -102,11 +106,12 @@ window.WK = window.WK || {};
         document.addEventListener('touchend', outsideClose);
       }
 
-      // 调试参数：?autostart=1 直接开局（不抢指针）；?cheats=1 打开作弊面板；?help=1 打开帮助
+      // 调试参数：?autostart=1 直接开局（不抢指针）；?cheats=1 打开作弊面板；?help=1 打开帮助；?bench=1 基准模式
       const q = this.queryParams();
       if (q.autostart) this.startGame(false);
       if (q.cheats) this.cheats.togglePanel(true);
       if (q.help) this.ui.toggleHelp(true);
+      if (q.bench) this.bench.enabled = true;
     }
 
     queryParams() {
@@ -228,6 +233,7 @@ window.WK = window.WK || {};
     handleGlobalKeys() {
       const input = WK.input;
       if (input.keyPressed('F1')) this.cheats.togglePanel();
+      if (input.keyPressed('F3')) { this.fpsMeterOn = !this.fpsMeterOn; this.ui.toast('帧率显示：' + (this.fpsMeterOn ? '开' : '关')); }
       if (input.keyPressed('KeyH')) this.ui.toggleHelp();
       if (input.keyPressed('KeyM')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
       if (input.keyPressed('KeyQ')) this.cycleLockTarget();
@@ -435,6 +441,23 @@ window.WK = window.WK || {};
         if (self.fpsTimer >= 0.5) { self.fps = self.fpsFrames / self.fpsTimer; self.fpsFrames = 0; self.fpsTimer = 0; }
         self.update(dt);
         if (self.renderer) self.renderer.render(self.scene, self.camera);
+        // 基准模式：用真实时间（Date.now 不受虚拟时钟影响）统计渲染吞吐
+        if (self.bench.enabled && !self.bench.done) {
+          self.bench.frames++;
+          if (self.bench.frames === 1) self.bench.t0 = Date.now();
+          if (self.bench.frames >= 360) {
+            self.bench.done = true;
+            const secs = (Date.now() - self.bench.t0) / 1000;
+            const fps = secs > 0 ? 360 / secs : 0;
+            const info = self.renderer ? self.renderer.info.render : { calls: 0, triangles: 0 };
+            const txt = fps.toFixed(1) + ' fps | ' + info.calls + ' draw | ' + Math.round(info.triangles / 1000) + 'k tri | q=' + self.qualityTier;
+            document.title = 'BENCH ' + txt;
+            const el = document.createElement('div');
+            el.id = 'bench-result';
+            el.textContent = txt;
+            document.body.appendChild(el);
+          }
+        }
       };
       requestAnimationFrame(loop);
     }

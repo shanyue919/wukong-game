@@ -345,9 +345,12 @@ window.WK = window.WK || {};
       d.speedVal.textContent = sm;
 
       this.fpsTimer += dt;
-      if (this.fpsTimer > 0.5) {
+      const showFps = this.game.fpsMeterOn || this.game.bench.enabled;
+      d.fpsChip.classList.toggle('hidden', !showFps);
+      if (showFps && this.fpsTimer > 0.5) {
         this.fpsTimer = 0;
-        d.fpsVal.textContent = Math.round(this.game.fps);
+        const info = this.game.renderer ? this.game.renderer.info.render : { calls: 0, triangles: 0 };
+        d.fpsVal.textContent = Math.round(this.game.fps) + ' · ' + info.calls + ' draw';
       }
 
       // 受击红屏
