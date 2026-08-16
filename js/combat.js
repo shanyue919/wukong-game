@@ -127,7 +127,9 @@ window.WK = window.WK || {};
         }
         const drop = (e.cfg && e.cfg.drop) || { exp: 10, item: ['兽皮','妖丹','碎骨'][Math.floor(Math.random()*3)] };
         this.game.exp += drop.exp || 0;
-        this.game.ui.toast('掉落：' + (drop.item || '物品') + '（经验 +' + (drop.exp || 0) + '）');
+        let dropMsg = '掉落：' + (drop.item || '物品') + '（经验 +' + (drop.exp || 0) + '）';
+        if (drop.skill) dropMsg += '，技能书「' + drop.skill + '」';
+        this.game.ui.toast(dropMsg);
       }
     }
 

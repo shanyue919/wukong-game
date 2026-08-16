@@ -442,14 +442,17 @@ window.WK = window.WK || {};
       d.mpFill.style.width = (mpPct * 100).toFixed(1) + '%';
       d.mpText.textContent = Math.ceil(p.mp) + '/' + p.maxMp;
 
-      // Boss 独立血条
+      // Boss/精英独立血条
       const boss = this.game.boss && !this.game.boss.dead ? this.game.boss : null;
-      if (boss) {
+      const lockElite = (!boss && this.game.lockTarget && this.game.lockTarget.isElite && !this.game.lockTarget.dead) ? this.game.lockTarget : null;
+      const barTarget = boss || lockElite;
+      if (barTarget) {
         d.bossBar.classList.remove('hidden');
-        d.bossName.textContent = boss.name();
-        d.bossFill.style.width = (U.clamp(boss.hp / boss.maxHp, 0, 1) * 100).toFixed(1) + '%';
-        d.bossPhase.textContent = boss.phase >= 2 ? '二阶段 · 暴怒' : '一阶段';
-        d.bossBar.classList.toggle('phase2', boss.phase >= 2);
+        d.bossBar.classList.toggle('elite', !!lockElite);
+        d.bossName.textContent = barTarget.name();
+        d.bossFill.style.width = (U.clamp(barTarget.hp / barTarget.maxHp, 0, 1) * 100).toFixed(1) + '%';
+        d.bossPhase.textContent = barTarget.isBoss ? (barTarget.phase >= 2 ? '二阶段 · 暴怒' : '一阶段') : '精英';
+        d.bossBar.classList.toggle('phase2', barTarget.isBoss && barTarget.phase >= 2);
       } else {
         d.bossBar.classList.add('hidden');
       }

@@ -602,8 +602,14 @@ window.WK = window.WK || {};
 
   /* ================= 黑风大王（Boss） ================= */
   class BossEnemy extends EnemyBase {
-    constructor(game, pos, waypoints) {
-      super(game, 'boss', pos, waypoints);
+    constructor(game, posOrType, waypointsOrPos, maybeWaypoints) {
+      let type = 'boss', pos = posOrType, waypoints = waypointsOrPos;
+      if (typeof posOrType === 'string') {
+        type = posOrType;
+        pos = waypointsOrPos;
+        waypoints = maybeWaypoints;
+      }
+      super(game, type, pos, waypoints);
       this.isBoss = true;
       this.phase = 1;
       this.summonT = 8;
@@ -1214,6 +1220,40 @@ window.WK = window.WK || {};
       root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
       this.root = root; this.torsoMesh = torso; this.headMesh = head;
     }
+
+    chooseAttack(player, dist, wantMelee, wantRanged) {
+      const C = this.cfg;
+      const p2 = this.phase >= 2;
+      if (p2 && Math.random() < 0.35) return { ranged: false, move: 'charge', windup: 0.5, sound: 'growl' };
+      if (wantRanged || dist > C.atkRange + this.radius + 1) return { ranged: true, move: 'firebreath', windup: 0.7, sound: 'growl' };
+      return { ranged: false, move: 'claw', windup: 0.4, sound: 'whoosh' };
+    }
+
+    executeStrike(player, dist) {
+      const C = this.cfg;
+      const p2 = this.phase >= 2;
+      this.atkCd = C.atkCd * (p2 ? C.phase2.atkCdMul : 1);
+      this.state = 'recover';
+      this.recoverT = p2 ? 0.5 : 0.65;
+      const move = this.bossMove || 'claw';
+      this.bossMove = null;
+      if (move === 'charge') {
+        this.lungeDmg = C.dmg * (p2 ? C.phase2.dmgMul : 1);
+        this.lungeT = 0.55;
+        this.lungeHit = false;
+        const dir = new THREE.Vector3(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z).normalize();
+        this.vel.copy(dir.multiplyScalar(C.chaseSpeed * 4.5));
+        WK.audio.play('whoosh');
+        this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.5, this.pos.z), 2, 0xff6633);
+        return;
+      }
+      if (move === 'firebreath') {
+        this.throwT = 0.3;
+        this.launchBossProjectiles(player);
+        return;
+      }
+      return super.executeStrike(player, dist);
+    }
   }
 
   class BoneBoss extends BossEnemy {
@@ -1234,6 +1274,33 @@ window.WK = window.WK || {};
       root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
       this.root = root; this.torsoMesh = torso; this.headMesh = head;
     }
+
+    chooseAttack(player, dist, wantMelee, wantRanged) {
+      const C = this.cfg;
+      if (this.summonT <= 0) return { ranged: false, move: 'summon', windup: 0.8, sound: 'growl' };
+      if (wantRanged || dist > C.atkRange + this.radius + 1) return { ranged: true, move: 'bone', windup: 0.6, sound: 'growl' };
+      return { ranged: false, move: 'claw', windup: 0.4, sound: 'whoosh' };
+    }
+
+    executeStrike(player, dist) {
+      const C = this.cfg;
+      this.atkCd = C.atkCd * (this.phase >= 2 ? C.phase2.atkCdMul : 1);
+      this.state = 'recover';
+      this.recoverT = this.phase >= 2 ? 0.5 : 0.65;
+      const move = this.bossMove || 'claw';
+      this.bossMove = null;
+      if (move === 'bone') {
+        this.throwT = 0.3;
+        this.launchBossProjectiles(player);
+        return;
+      }
+      if (move === 'summon') {
+        this.summonT = C.summon.interval;
+        this.doSummon();
+        return;
+      }
+      return super.executeStrike(player, dist);
+    }
   }
 
   class WindBoss extends BossEnemy {
@@ -1253,6 +1320,41 @@ window.WK = window.WK || {};
       this.arms = [new THREE.Group(), new THREE.Group()];
       root.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
       this.root = root; this.torsoMesh = torso; this.headMesh = head;
+    }
+
+    chooseAttack(player, dist, wantMelee, wantRanged) {
+      const C = this.cfg;
+      const p2 = this.phase >= 2;
+      if (p2 && Math.random() < 0.4) return { ranged: false, move: 'tornado', windup: 0.9, sound: 'growl' };
+      if (wantRanged || dist > C.atkRange + this.radius + 1) return { ranged: true, move: 'wind', windup: 0.7, sound: 'growl' };
+      return { ranged: false, move: 'claw', windup: 0.5, sound: 'whoosh' };
+    }
+
+    executeStrike(player, dist) {
+      const C = this.cfg;
+      const p2 = this.phase >= 2;
+      this.atkCd = C.atkCd * (p2 ? C.phase2.atkCdMul : 1);
+      this.state = 'recover';
+      this.recoverT = p2 ? 0.55 : 0.7;
+      const move = this.bossMove || 'claw';
+      this.bossMove = null;
+      if (move === 'tornado') {
+        const aoe = C.aoe + 2;
+        this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.3, this.pos.z), aoe, 0xffcc55);
+        this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.25, this.pos.z), aoe * 0.6, 0xffaa33);
+        this.game.combat.addShake(1);
+        if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < aoe + this.radius) {
+          this.game.combat.enemyHitPlayer(this, C.dmg * (p2 ? C.phase2.dmgMul : 1), null, { ground: true });
+        }
+        for (let i = 0; i < 6; i++) {
+          const ang = i / 6 * Math.PI * 2 + Math.random() * 0.5;
+          const dir = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang));
+          const from = new THREE.Vector3(this.pos.x, this.pos.y + 2, this.pos.z);
+          this.game.projectiles.push(new WK.Projectile(this.game, this, from, dir, C.ranged));
+        }
+        return;
+      }
+      return super.executeStrike(player, dist);
     }
   }
 

@@ -797,6 +797,12 @@ const wTiger = game.debugSpawnEnemy('tiger', P.pos.x, P.pos.z + 2);
 check(wTiger.isElite === true && wTiger.name() === '虎先锋', '虎先锋精英生成');
 const wBear = game.debugSpawnEnemy('bear', P.pos.x, P.pos.z + 2);
 check(wBear.cfg.backWeak === true, '黑熊精背后弱点配置');
+const wBull = game.debugSpawnEnemy('bull', P.pos.x, P.pos.z + 2);
+check(wBull.name() === '牛魔王' && wBull.isBoss, '牛魔王 Boss 生成');
+const wBone = game.debugSpawnEnemy('baigu', P.pos.x, P.pos.z + 2);
+check(wBone.name() === '白骨精' && wBone.isBoss, '白骨精 Boss 生成');
+const wWind = game.debugSpawnEnemy('huangfeng', P.pos.x, P.pos.z + 2);
+check(wWind.name() === '黄风怪' && wWind.isBoss, '黄风怪 Boss 生成');
 
 // ---------- AI 长跑稳定性 ----------
 let stable = true;

@@ -405,3 +405,6 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
 }
 .codex-entry.locked { opacity: 0.5; }
 .codex-entry b { color: #ffd76a; white-space: nowrap; }
+
+#boss-bar.elite .boss-bar { border-color: #ff8a4a; box-shadow: 0 0 14px rgba(255,138,74,0.4); }
+#boss-bar.elite .boss-fill { background: linear-gradient(180deg, #ffb347, #d14a1a); }

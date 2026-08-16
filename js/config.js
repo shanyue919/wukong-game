@@ -158,14 +158,14 @@ window.WK = window.WK || {};
         label: '虎先锋', hp: 300, radius: 1.0, speed: 2.8, chaseSpeed: 7.0, dmg: 15,
         atkRange: 3.2, atkCd: 1.8, windup: 0.4, aggro: 24, lungeSpeed: 12, lungeTime: 0.4,
         launchScale: 0.6, poiseMax: 60, poiseRegenDelay: 2.8, poiseRecover: 1.2, elite: true,
-        drop: { exp: 60, item: '虎骨' }
+        drop: { exp: 60, item: '虎骨', skill: '猛虎三段' }
       },
       // 黑熊精：重甲慢速、范围砸地、背后弱点，精英
       bear: {
         label: '黑熊精', hp: 450, radius: 1.3, speed: 1.1, chaseSpeed: 3.0, dmg: 28,
         atkRange: 3.4, atkCd: 3.2, windup: 0.9, aggro: 22, aoe: 4.5, kb: 14,
         launchScale: 0.4, poiseMax: 90, poiseRegenDelay: 3.5, poiseRecover: 1.5, elite: true,
-        backWeak: true, drop: { exp: 100, item: '熊胆' }
+        backWeak: true, drop: { exp: 100, item: '熊胆', skill: '黑熊重甲' }
       },
       // 牛魔王（Boss）：火焰棍法 → 牛形态冲锋/喷火
       bull: {
@@ -174,7 +174,7 @@ window.WK = window.WK || {};
         launchScale: 0.1, poiseMax: 160, poiseRegenDelay: 4.0, poiseRecover: 1.8,
         phase2Hp: 0.5, phase2: { atkCdMul: 0.65, chaseSpeedMul: 1.5, dmgMul: 1.35 },
         ranged: { range: [5, 20], windup: 0.7, speed: 16, dmg: 14, gravity: 0, color: 0xff6633, size: 0.45, shape: 'wind' },
-        drop: { exp: 500, item: '避水金睛兽鬃毛' }
+        drop: { exp: 500, item: '避水金睛兽鬃毛', skill: '火焰棍法' }
       },
       // 白骨精（Boss）：分身、白骨飞弹
       baigu: {
@@ -184,7 +184,7 @@ window.WK = window.WK || {};
         phase2Hp: 0.5, phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.3, dmgMul: 1.2 },
         ranged: { range: [4, 18], windup: 0.6, speed: 17, dmg: 12, gravity: 0, color: 0xdddddd, size: 0.3, shape: 'rock' },
         summon: { interval: 10, max: 2, count: 2 },
-        drop: { exp: 400, item: '白骨令' }
+        drop: { exp: 400, item: '白骨令', skill: '白骨分身' }
       },
       // 黄风怪（Boss）：龙卷风全场技能、三昧神风 AOE
       huangfeng: {
@@ -193,7 +193,7 @@ window.WK = window.WK || {};
         launchScale: 0.2, poiseMax: 130, poiseRegenDelay: 4.0, poiseRecover: 1.6,
         phase2Hp: 0.5, phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.3, dmgMul: 1.25 },
         ranged: { range: [4, 20], windup: 0.8, speed: 15, dmg: 13, gravity: 0, color: 0xffcc55, size: 0.5, shape: 'wind' },
-        drop: { exp: 450, item: '三昧神风残卷' }
+        drop: { exp: 450, item: '三昧神风残卷', skill: '三昧神风' }
       },
       respawnDelay: 9
     },
