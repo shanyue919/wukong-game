@@ -210,12 +210,12 @@ window.WK = window.WK || {};
       this.inWater = false;
       this.landImpact = 0;
 
-      // 满棍势金色光环
+      // 满棍势金色光环（低亮度：不参与 Bloom 泛光，避免被放大成环状光晕遮挡画面）
       this.aura = null;
       if (U.hasDOM()) {
-        const tex = U.radialTexture(128, 'rgba(255,210,90,0.6)', 'rgba(255,170,40,0)');
-        this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
-        this.aura.scale.setScalar(2.4);
+        const tex = U.radialTexture(128, 'rgba(255,210,90,0.32)', 'rgba(255,170,40,0)');
+        this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.aura.scale.setScalar(1.8);
         this.aura.visible = false;
         this.game.scene.add(this.aura);
       }
@@ -863,7 +863,7 @@ window.WK = window.WK || {};
         this.aura.visible = full;
         if (full) {
           this.aura.position.set(this.pos.x, this.pos.y + 1.2, this.pos.z);
-          const s = 2.2 + Math.sin(t * 6) * 0.3;
+          const s = 1.8 + Math.sin(t * 6) * 0.2;
           this.aura.scale.set(s, s * 0.6, 1);
           if (Math.random() < dt * 16) {
             this.world.sparks.spawn(

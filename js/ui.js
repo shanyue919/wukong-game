@@ -200,6 +200,7 @@ window.WK = window.WK || {};
         '<button class="set-btn" data-act="q-high" style="width:auto;padding:0 8px">高</button>' +
         '<button class="set-btn" data-act="q-medium" style="width:auto;padding:0 8px">中</button>' +
         '<button class="set-btn" data-act="q-low" style="width:auto;padding:0 8px">低</button></span></div>' +
+        '<button class="cheat-row set-toggle" data-act="bloomOn"><span class="cr-left"><span class="cr-label">泛光（Bloom）</span><span class="cr-desc">关闭可排查/消除画面光晕遮挡</span></span><span class="cheat-status on" id="set-bloom">开</span></button>' +
         '</div>' +
         '<button class="cp-reset" id="set-reset">重置默认</button>' +
         '<div class="cp-note">固定视角开启时自动解除锁定（Q）；WASD 仍相对视角移动。</div>';
@@ -210,6 +211,7 @@ window.WK = window.WK || {};
       d.setInvertX = setPanel.querySelector('#set-invertX');
       d.setInvertY = setPanel.querySelector('#set-invertY');
       d.setFixed = setPanel.querySelector('#set-fixed');
+      d.setBloom = setPanel.querySelector('#set-bloom');
       setPanel.querySelectorAll('.set-btn').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -250,6 +252,10 @@ window.WK = window.WK || {};
         case 'q-high': S.set('quality', 'high'); this.game.applyQuality('high'); break;
         case 'q-medium': S.set('quality', 'medium'); this.game.applyQuality('medium'); break;
         case 'q-low': S.set('quality', 'low'); this.game.applyQuality('low'); break;
+        case 'bloomOn':
+          S.set('bloomOn', !S.get('bloomOn'));
+          this.game.applyQuality(this.game.qualityTier);
+          break;
       }
       WK.audio.play('uiToggle');
       this.refreshSettingsPanel();
@@ -265,6 +271,7 @@ window.WK = window.WK || {};
       sync(d.setInvertX, S.get('invertX'));
       sync(d.setInvertY, S.get('invertY'));
       sync(d.setFixed, S.get('fixedCamera'));
+      sync(d.setBloom, S.get('bloomOn'));
     }
 
     toggleSettingsPanel(force) {

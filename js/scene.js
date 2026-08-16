@@ -361,12 +361,12 @@ window.WK = window.WK || {};
       dome.renderOrder = -10;
       this.scene.add(dome);
       this.sky = dome;
-      // 太阳光晕（与主方向光同向）
+      // 太阳光晕（与主方向光同向；控制亮度避免 Bloom 过曝成环状光斑）
       if (U.hasDOM()) {
-        const tex = U.radialTexture(128, 'rgba(255,240,200,0.95)', 'rgba(255,220,160,0)');
+        const tex = U.radialTexture(128, 'rgba(255,240,200,0.55)', 'rgba(255,220,160,0)');
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
         glow.position.set(320, 260, 240);
-        glow.scale.set(150, 150, 1);
+        glow.scale.set(110, 110, 1);
         glow.renderOrder = -9;
         this.scene.add(glow);
         this.sunGlow = glow;

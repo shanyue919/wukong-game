@@ -117,10 +117,10 @@ window.WK = window.WK || {};
     },
     // 画质分级：自动检测 / ?quality= 覆盖 / 设置面板切换
     quality: {
-      high:   { pixelRatio: 2,   antialias: true,  shadow: true,  shadowSize: 2048, bloom: true,  bloomStrength: 0.42, particles: 1.0,  grass: 350, pebbles: 150 },
-      medium: { pixelRatio: 1,   antialias: true,  shadow: true,  shadowSize: 1024, bloom: true,  bloomStrength: 0.30, particles: 0.6,  grass: 200, pebbles: 80 },
+      high:   { pixelRatio: 2,   antialias: true,  shadow: true,  shadowSize: 2048, bloom: true,  bloomStrength: 0.35, particles: 1.0,  grass: 350, pebbles: 150 },
+      medium: { pixelRatio: 1,   antialias: true,  shadow: true,  shadowSize: 1024, bloom: true,  bloomStrength: 0.25, particles: 0.6,  grass: 200, pebbles: 80 },
       low:    { pixelRatio: 0.7, antialias: false, shadow: false, shadowSize: 512,  bloom: false, bloomStrength: 0,    particles: 0.35, grass: 80,  pebbles: 30 }
     },
-    bloomCfg: { threshold: 0.85, exposure: 1.12 }
+    bloomCfg: { threshold: 0.92, exposure: 1.12 }
   };
 })();

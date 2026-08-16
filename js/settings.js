@@ -13,7 +13,8 @@ window.WK = window.WK || {};
     invertY: false,     // 反转上下
     fixedCamera: false, // 固定视角
     dist: 7.2,          // 镜头距离 4 ~ 12
-    quality: 'auto'     // 画质：auto | high | medium | low
+    quality: 'auto',    // 画质：auto | high | medium | low
+    bloomOn: true       // 泛光开关（关掉后画质分级不再开启 Bloom）
   };
   const LIMITS = {
     sens: [0.2, 3.0],

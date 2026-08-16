@@ -71,10 +71,10 @@ window.WK = window.WK || {};
           err.textContent = '浏览器不支持 WebGL 或初始化失败：' + this.webglError + '（请使用最新版 Chrome / Edge / Firefox）';
           document.body.appendChild(err);
         }
-        // Bloom 后处理（按画质开启）
+        // Bloom 后处理（按画质开启，设置面板可关闭）
         if (this.renderer) {
           const QT2 = WK.CFG.quality[this.qualityTier] || WK.CFG.quality.medium;
-          if (QT2.bloom) {
+          if (QT2.bloom && this.settings.get('bloomOn') !== false) {
             const BC = WK.CFG.bloomCfg;
             this.bloom = new WK.Bloom(this.renderer, { strength: QT2.bloomStrength, threshold: BC.threshold, exposure: BC.exposure });
           }
@@ -179,7 +179,8 @@ window.WK = window.WK || {};
         for (const ps of systems) { if (ps) ps.scale = QT.particles; }
       }
       if (this.bloom) { this.bloom.dispose(); this.bloom = null; }
-      if (QT.bloom && this.renderer) {
+      const bloomWanted = QT.bloom && (this.settings ? this.settings.get('bloomOn') !== false : true);
+      if (bloomWanted && this.renderer) {
         const BC = WK.CFG.bloomCfg;
         this.bloom = new WK.Bloom(this.renderer, { strength: QT.bloomStrength, threshold: BC.threshold, exposure: BC.exposure });
       }
