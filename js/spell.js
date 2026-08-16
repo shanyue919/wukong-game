@@ -59,7 +59,7 @@ window.WK = window.WK || {};
         if (e.dead) continue;
         const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
         if (d < S.radius) {
-          e.freeze(e.type === 'golem' ? S.bossDuration : S.duration);
+          e.freeze((e.type === 'golem' || e.isBoss) ? S.bossDuration : S.duration);
           count++;
         }
       }

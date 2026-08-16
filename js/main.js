@@ -89,6 +89,7 @@ window.WK = window.WK || {};
       this.spells = new WK.Spells(this);
       this.ui = new WK.UI(this);
       this.enemies = [];
+      this.boss = null;
       const qMid = this.queryParams();
       if (!qMid.noenemies) this.spawnEnemies(); // ?noenemies=1 跳过敌人生成（截图/基准 A/B 对比用）
 
@@ -208,6 +209,11 @@ window.WK = window.WK || {};
       const g2 = { x: 30, z: 34 };
       const g2wps = wp([{ x: 24, z: 42 }, { x: 38, z: 30 }, { x: 34, z: 22 }]);
       this.enemies.push(new WK.GolemEnemy(this, new THREE.Vector3(g2.x, w.heightAt(g2.x, g2.z), g2.z), g2wps));
+      // 黑风大王（Boss）：中央演武场北侧
+      const bp = { x: 0, z: -9 };
+      const boss = new WK.BossEnemy(this, new THREE.Vector3(bp.x, w.heightAt(bp.x, bp.z), bp.z), []);
+      this.enemies.push(boss);
+      this.boss = boss;
     }
 
     /* ---------- 状态切换 ---------- */
@@ -339,7 +345,8 @@ window.WK = window.WK || {};
         const t = this.lockTarget;
         if (t && !t.dead) {
           this.lockReticle.visible = true;
-          this.lockReticle.position.set(t.pos.x, t.pos.y + (t.type === 'wolf' ? 1.9 : 3.3), t.pos.z);
+          const lockH = t.isBoss ? 4.4 : (t.type === 'wolf' ? 1.9 : 3.3);
+          this.lockReticle.position.set(t.pos.x, t.pos.y + lockH, t.pos.z);
           const s = 1 + Math.sin(this.time * 6) * 0.08;
           this.lockReticle.scale.set(s, s, 1);
         } else {
@@ -567,8 +574,12 @@ window.WK = window.WK || {};
 
     /* ---------- 测试辅助 ---------- */
     debugSpawnEnemy(type, x, z) {
-      const e = type === 'wolf' ? new WK.WolfEnemy(this, new THREE.Vector3(x, this.world.heightAt(x, z), z), [])
-                                : new WK.GolemEnemy(this, new THREE.Vector3(x, this.world.heightAt(x, z), z), []);
+      const pos = new THREE.Vector3(x, this.world.heightAt(x, z), z);
+      let e;
+      if (type === 'wolf') e = new WK.WolfEnemy(this, pos, []);
+      else if (type === 'golem') e = new WK.GolemEnemy(this, pos, []);
+      else if (type === 'boss') { e = new WK.BossEnemy(this, pos, []); this.boss = e; }
+      else e = new WK.WolfEnemy(this, pos, []);
       this.enemies.push(e);
       return e;
     }

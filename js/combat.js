@@ -167,7 +167,8 @@ window.WK = window.WK || {};
         strokeColor: 'rgba(0,0,0,0.85)',
         strokeWidth: 5
       });
-      sp.position.set(e.pos.x + U.rand(-0.4, 0.4), e.pos.y + (e.type === 'wolf' ? 1.6 : 2.6), e.pos.z);
+      const dmgY = e.isBoss ? 3.6 : (e.type === 'wolf' ? 1.6 : 2.6);
+      sp.position.set(e.pos.x + U.rand(-0.4, 0.4), e.pos.y + dmgY, e.pos.z);
       this.game.scene.add(sp);
       this.dmgTexts.push({ sprite: sp, t: 0, life: 0.85 });
     }

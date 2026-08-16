@@ -80,6 +80,20 @@ window.WK = window.WK || {};
       d.fpsVal = hud.querySelector('#fps-val');
       d.badges = hud.querySelector('#cheat-badges');
 
+      // Boss 独立血条（黑风大王）
+      const bossBar = document.createElement('div');
+      bossBar.id = 'boss-bar';
+      bossBar.className = 'hidden';
+      bossBar.innerHTML =
+        '<div class="boss-name" id="boss-name">黑风大王</div>' +
+        '<div class="boss-bar"><div class="boss-fill" id="boss-fill"></div></div>' +
+        '<div class="boss-phase" id="boss-phase">一阶段</div>';
+      document.body.appendChild(bossBar);
+      d.bossBar = bossBar;
+      d.bossName = bossBar.querySelector('#boss-name');
+      d.bossFill = bossBar.querySelector('#boss-fill');
+      d.bossPhase = bossBar.querySelector('#boss-phase');
+
       const spellBar = document.createElement('div');
       spellBar.id = 'spell-bar';
       spellBar.innerHTML =
@@ -295,6 +309,18 @@ window.WK = window.WK || {};
       const mpPct = U.clamp(p.mp / p.maxMp, 0, 1);
       d.mpFill.style.width = (mpPct * 100).toFixed(1) + '%';
       d.mpText.textContent = Math.ceil(p.mp) + '/' + p.maxMp;
+
+      // Boss 独立血条
+      const boss = this.game.boss && !this.game.boss.dead ? this.game.boss : null;
+      if (boss) {
+        d.bossBar.classList.remove('hidden');
+        d.bossName.textContent = boss.name();
+        d.bossFill.style.width = (U.clamp(boss.hp / boss.maxHp, 0, 1) * 100).toFixed(1) + '%';
+        d.bossPhase.textContent = boss.phase >= 2 ? '二阶段 · 暴怒' : '一阶段';
+        d.bossBar.classList.toggle('phase2', boss.phase >= 2);
+      } else {
+        d.bossBar.classList.add('hidden');
+      }
 
       // 技能冷却环
       const freezePct = this.game.spells.cooldownPct('freeze');

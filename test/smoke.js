@@ -63,6 +63,7 @@ function tick(n, cb) {
 const P = game.player;
 const wolf0 = game.enemies.find(e => e.type === 'wolf');
 const golem = game.enemies.find(e => e.type === 'golem');
+const boss = game.enemies.find(e => e.type === 'boss');
 
 // 测试隔离工具：清空场上干扰敌人 / 关闭全部作弊
 function clearEnemies() {
@@ -74,7 +75,7 @@ function cheatsOff() {
 
 check(game.world.terrain !== undefined, '场景地形已生成');
 check(P.root instanceof THREE.Object3D, '悟空模型已创建并加入场景');
-check(game.enemies.length === 6, '敌人已生成（4 狼妖 + 2 石卫）');
+check(game.enemies.length === 7, '敌人已生成（4 狼妖 + 2 石卫 + 1 黑风大王）');
 check(game.cheats.defs.every(d => !d.on), '作弊功能默认全部关闭');
 check(game.state === 'playing', 'startGame 后状态为 playing');
 
@@ -92,6 +93,46 @@ check(gameLow.qualityTier === 'low', '低画质显式指定生效');
 check(gameLow.world.grass.count === WK.CFG.quality.low.grass, '低画质草量缩减 (' + gameLow.world.grass.count + ')');
 check(Math.abs(gameLow.world.dust.scale - WK.CFG.quality.low.particles) < 0.001, '低画质粒子倍率 0.35');
 check(gameLow.world.sun.castShadow === false, '低画质关闭阴影');
+
+// ---------- Boss：黑风大王 ----------
+check(!!boss && boss.isBoss === true, '黑风大王 Boss 已生成');
+check(game.boss === boss, 'game.boss 指向 Boss');
+check(boss.phase === 1, 'Boss 初始阶段为 1');
+// 定身术抵抗
+boss.hp = boss.maxHp;
+boss.frozenT = 0;
+boss.pos.set(P.pos.x, P.pos.y, P.pos.z + 2);
+boss.root.position.copy(boss.pos);
+P.mp = P.maxMp;
+game.cheats.set('infiniteMana', true, { quiet: true });
+game.spells.cds.freeze = 0;
+check(game.spells.cast('freeze') === true, 'Boss 定身术施放成功');
+check(boss.frozenT > 0 && boss.frozenT < WK.CFG.spells.freeze.duration, 'Boss 定身时长减半 (' + boss.frozenT.toFixed(2) + 's)');
+boss.frozenT = 0;
+game.cheats.set('infiniteMana', false, { quiet: true });
+game.spells.cds.freeze = 0;
+// 二阶段切换
+boss.hp = boss.maxHp * 0.5 + 1;
+boss.takeHit(10, { x: 0, z: 1 }, 5, {});
+check(boss.phase === 2, 'Boss 血量低于 50% 进入二阶段');
+check(!boss.dead, 'Boss 二阶段仍存活');
+// Boss 重踏攻击
+boss.hp = boss.maxHp;
+boss.phase = 1;
+P.hp = P.maxHp;
+game.cheats.set('invincible', false, { quiet: true });
+boss.atkCd = 0;
+boss.state = 'windup';
+boss.windupT = 0.01;
+boss.bossMove = 'slam';
+tick(12);
+check(P.hp < P.maxHp, 'Boss 重踏攻击造成伤害 (' + P.maxHp + ' → ' + P.hp.toFixed(1) + ')');
+game.cheats.set('invincible', true, { quiet: true });
+// 清掉 Boss 避免干扰后续测试
+boss.dead = true;
+boss.respawnT = 99999;
+boss.hp = 0;
+
 
 // ---------- 移动 ----------
 game.cameraYaw = 0;

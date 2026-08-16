@@ -101,6 +101,19 @@ window.WK = window.WK || {};
         // 投石（抛物线远程，可被棍花格挡反弹）
         ranged: { range: [7, 17], windup: 0.7, speed: 15, dmg: 14, gravity: 8, color: 0x6d6d74, size: 0.32, shape: 'rock' }
       },
+      // 黑风大王（Boss）：独立血条、二阶段、招式循环
+      boss: {
+        label: '黑风大王',
+        hp: 900, radius: 1.4, speed: 1.0, chaseSpeed: 3.6, dmg: 20,
+        atkRange: 3.8, atkCd: 2.0, windup: 0.5, aggro: 30, aoe: 5.0, kb: 15,
+        launchScale: 0.12,
+        phase2Hp: 0.5,             // 血量 ≤50% 进入二阶段
+        phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.35, dmgMul: 1.3 },
+        // 黑风弹（远程，可被棍花格挡反弹）
+        ranged: { range: [5, 20], windup: 0.55, speed: 16, dmg: 12, gravity: 0, color: 0x5b3a6b, size: 0.42, shape: 'wind' },
+        // 二阶段召唤小妖上限（黑风大王咆哮唤来狼妖助战）
+        summon: { interval: 12, max: 2, count: 2 }
+      },
       respawnDelay: 9
     },
     spells: {
