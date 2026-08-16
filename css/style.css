@@ -363,3 +363,15 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
   text-shadow: 0 1px 3px #000;
 }
 #boss-bar.phase2 .boss-phase { color: #ff9ab0; }
+
+/* ---------- 酒葫芦 / 法宝 / 变身 ---------- */
+#gourd-chip.full { border-color: #ffd76a; box-shadow: 0 0 10px rgba(255,215,106,0.7); }
+#transform-bar {
+  position: fixed; left: 50%; top: 64px; transform: translateX(-50%);
+  width: min(420px, 70vw); text-align: center; pointer-events: none; z-index: 12;
+}
+#transform-bar .boss-bar.transform { border-color: #ff8a4a; }
+#transform-bar .boss-fill.transform-fill { background: linear-gradient(180deg, #ffb347, #d14a1a); }
+
+#tb-transform { width: 54px; height: 54px; font-size: 15px; right: 266px; top: 62px; }
+#tb-treasure { width: 54px; height: 54px; font-size: 15px; right: 334px; top: 62px; }

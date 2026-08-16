@@ -79,10 +79,14 @@ window.WK = window.WK || {};
           ]
         }
       },
-      // 棍花格挡（R）：旋转棍花，反弹远程攻击
-      parry: { key: 'KeyR', dur: 0.9, cd: 2.5, radius: 2.7, arc: Math.PI * 1.3, reflectDmg: 18, pushDmg: 6, pushR: 1.9 },
-      // 完美闪避：攻击命中前窗口内闪避 → 子弹时间（并积攒 1 格棍势）
-      perfect: { window: 0.3, slowT: 2.0, timeScale: 0.25 },
+      // 铜头铁臂（F）：格挡/弹反；成功震开敌人 + 硬直 + 2 格棍势，失败扣法力并受少量伤害
+      parry: { key: 'KeyF', dur: 0.75, cd: 2.0, radius: 2.4, arc: Math.PI * 1.3, reflectDmg: 12, pushDmg: 6, pushR: 1.8, manaCost: 15, failDmg: 3 },
+      // 完美闪避：攻击命中前窗口内闪避 → 残影 + 子弹时间 1.5s + 1 格棍势
+      perfect: { window: 0.3, slowT: 1.5, timeScale: 0.25, counterWindow: 2.0 },
+      // 酒葫芦（R）：回血，初始 3 次，击杀精英/Boss 恢复 1 次
+      gourd: { key: 'KeyR', maxCharges: 3, heal: 40 },
+      // 处决：敌人 <15% 且处于定身/硬直/破防时近身按 E
+      execute: { key: 'KeyE', hpThreshold: 0.15, range: 2.2, dmg: 150 },
       // 打击感：命中顿帧（秒）
       hitStop: 0.06
     },
@@ -91,6 +95,7 @@ window.WK = window.WK || {};
         hp: 45, radius: 0.75, speed: 2.6, chaseSpeed: 7.0, dmg: 9,
         atkRange: 2.3, atkCd: 1.6, windup: 0.42, aggro: 18, lungeSpeed: 10, lungeTime: 0.30,
         launchScale: 1.0,
+        poiseMax: 18, poiseRegenDelay: 2.2, poiseRecover: 0.9,
         // 妖风（远程风刃，可被棍花格挡）
         ranged: { range: [8, 14], windup: 0.5, speed: 14, dmg: 8, gravity: 0, color: 0x9fd8a0, size: 0.3, shape: 'wind' }
       },
@@ -98,6 +103,7 @@ window.WK = window.WK || {};
         hp: 160, radius: 1.25, speed: 1.4, chaseSpeed: 3.4, dmg: 24,
         atkRange: 3.3, atkCd: 3.0, windup: 0.9, aggro: 22, aoe: 3.5, kb: 13,
         launchScale: 0.55,
+        poiseMax: 40, poiseRegenDelay: 3.2, poiseRecover: 1.5,
         // 投石（抛物线远程，可被棍花格挡反弹）
         ranged: { range: [7, 17], windup: 0.7, speed: 15, dmg: 14, gravity: 8, color: 0x6d6d74, size: 0.32, shape: 'rock' }
       },
@@ -107,6 +113,7 @@ window.WK = window.WK || {};
         hp: 900, radius: 1.4, speed: 1.0, chaseSpeed: 3.6, dmg: 20,
         atkRange: 3.8, atkCd: 2.0, windup: 0.5, aggro: 30, aoe: 5.0, kb: 15,
         launchScale: 0.12,
+        poiseMax: 120, poiseRegenDelay: 4.0, poiseRecover: 1.6,
         phase2Hp: 0.5,             // 血量 ≤50% 进入二阶段
         phase2: { atkCdMul: 0.7, chaseSpeedMul: 1.35, dmgMul: 1.3 },
         // 黑风弹（远程，可被棍花格挡反弹）
@@ -117,8 +124,17 @@ window.WK = window.WK || {};
       respawnDelay: 9
     },
     spells: {
-      freeze: { key: 'KeyC', mana: 30, cd: 8, radius: 12, duration: 4, bossDuration: 2.2 },
-      clone:  { key: 'KeyE', mana: 50, cd: 12, duration: 8, dmg: 15, atkCd: 0.9, range: 2.4, max: 2, speed: 7.5 }
+      freeze: { key: 'KeyC', mana: 30, cd: 8, radius: 12, duration: 2.5, bossDuration: 1.0 },
+      clone:  { key: 'KeyE', mana: 50, cd: 14, duration: 12, dmg: 12, dmgScale: 0.3, atkCd: 0.9, range: 2.4, max: 3, speed: 7.5 },
+      transform: { key: 'KeyV', mana: 50, cd: 90, duration: 20, hp: 300, dmgMul: 2 }
+    },
+    treasures: {
+      key: 'KeyG',           // 与 Q 锁定不冲突，使用 G 切换法宝槽
+      useKey: 'KeyT',        // T 使用当前法宝
+      list: [
+        { id: 'fan', label: '芭蕉扇', cd: 12, range: 8, arc: Math.PI * 0.5, kb: 22, dmg: 12 },
+        { id: 'pearl', label: '定风珠', cd: 25, duration: 10 }
+      ]
     },
     lock: {
       maxDist: 26,        // 锁定距离

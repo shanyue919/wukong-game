@@ -195,13 +195,37 @@ window.WK = window.WK || {};
       this.vaultT = 0;           // 立棍腾空计时
       this.vaultHit = false;
       this.vaultData = null;
-      this.parryT = 0;           // 棍花持续时间
+      this.parryT = 0;           // 铜头铁臂持续时间
       this.parryCd = 0;
       this.parryHitSet = new Set();
+      this.parrySuccess = false; // 本段格挡是否成功（成功则不扣法力）
+      this.parryManaPaid = false;
 
       this.rollT = 0; this.rollCd = 0; this.iFrames = 0; this.rollDir = new THREE.Vector3();
       this.hurtT = 0;
       this.dead = false;
+
+      this.counterT = 0;         // 识破反击窗口（完美闪避/弹反成功后 2 秒）
+
+      // 酒葫芦
+      const G = WK.CFG.player.gourd;
+      this.gourdCharges = G.maxCharges;
+      this.gourdCd = 0;
+
+      // 变身术（巨猿）
+      const TF = WK.CFG.spells.transform;
+      this.transformT = 0;
+      this.transformMaxHp = TF.hp;
+      this.transformHp = 0;
+      this.transformCd = 0;
+
+      // 法宝槽
+      this.treasureIndex = 0;
+      this.treasureCd = 0;
+      this.treasureEffectT = 0;
+
+      // 完美闪避残影
+      this.afterimages = [];
 
       this.meditating = false;   // 调息回血中
       this.meditateT = 0;
@@ -267,9 +291,22 @@ window.WK = window.WK || {};
       this.heavyCd = Math.max(0, this.heavyCd - dt);
       this.rollCd = Math.max(0, this.rollCd - dt);
       this.parryCd = Math.max(0, this.parryCd - dt);
+      this.gourdCd = Math.max(0, this.gourdCd - dt);
+      this.transformCd = Math.max(0, this.transformCd - dt);
+      this.treasureCd = Math.max(0, this.treasureCd - dt);
+      this.treasureEffectT = Math.max(0, this.treasureEffectT - dt);
+      this.counterT = Math.max(0, this.counterT - dt);
       this.iFrames = Math.max(0, this.iFrames - dt);
       this.hurtT = Math.max(0, this.hurtT - dt);
       this.landImpact = Math.max(0, this.landImpact - dt * 3);
+      this.updateAfterimages(dt);
+
+      // 变身巨猿：倒计时 + 独立血条（受击只扣变身血）
+      if (this.transformT > 0) {
+        this.transformT = Math.max(0, this.transformT - dt);
+        this.transformHp = Math.max(0, this.transformHp);
+        if (this.transformT <= 0 || this.transformHp <= 0) this.endTransform();
+      }
 
       if (!this.dead) this.mp = Math.min(this.maxMp, this.mp + C.mpRegen * dt);
 
@@ -323,7 +360,7 @@ window.WK = window.WK || {};
         this.updateParry(dt);
         this.applyPhysics(dt, new THREE.Vector3(), 0);
         this.updateModel(dt, new THREE.Vector3());
-        if (this.parryT <= 0) { this.parryT = 0; this.parryHitSet.clear(); }
+        if (this.parryT <= 0) { this.parryT = 0; this.finishParry(); this.parryHitSet.clear(); }
         return;
       }
 
@@ -402,6 +439,13 @@ window.WK = window.WK || {};
       if (input.keyPressed('Space') && !this.isFlying) this.tryJump();
       if (input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) this.tryRoll(wish);
       if (input.keyPressed(C.parry.key)) this.tryParry();
+      if (input.keyPressed(C.gourd.key)) this.tryDrinkGourd();
+      if (input.keyPressed(WK.CFG.spells.transform.key)) this.tryTransform();
+      if (input.keyPressed(WK.CFG.treasures.key)) this.switchTreasure();
+      if (input.keyPressed(WK.CFG.treasures.useKey)) this.useTreasure();
+      if (input.keyPressed(WK.CFG.player.execute.key) && this.game.combat.tryExecute(this)) {
+        input.consumePressed(WK.CFG.player.execute.key);
+      }
       if (input.btnPressed(0) || input.keyPressed('KeyJ')) this.tryLight();
       if (input.btnPressed(2) || input.keyPressed('KeyK')) this.tryHeavy();
     }
@@ -441,7 +485,48 @@ window.WK = window.WK || {};
       this.dustPuff(0.9);
       if (this.checkPerfectDodge()) {
         this.addMomentum(C.momentum.perfectGain);
+        this.counterT = C.perfect.counterWindow;
+        this.spawnAfterimages();
         this.game.triggerBulletTime();
+      }
+    }
+
+    /* ---------- 完美闪避残影 ---------- */
+    spawnAfterimages() {
+      if (!U.hasDOM()) return;
+      for (let i = 0; i < 5; i++) {
+        const ghost = this.root.clone();
+        ghost.traverse(function (o) {
+          if (o.isMesh && o.material) {
+            o.material = o.material.clone();
+            o.material.transparent = true;
+            o.material.opacity = 0.45;
+            o.material.depthWrite = false;
+          }
+        });
+        ghost.position.copy(this.pos);
+        ghost.rotation.copy(this.root.rotation);
+        this.game.scene.add(ghost);
+        this.afterimages.push({ mesh: ghost, life: 0.35, delay: i * 0.03, maxLife: 0.35 });
+      }
+    }
+
+    updateAfterimages(dt) {
+      for (let i = this.afterimages.length - 1; i >= 0; i--) {
+        const a = this.afterimages[i];
+        a.delay -= dt;
+        if (a.delay > 0) continue;
+        a.life -= dt;
+        const k = U.clamp(a.life / a.maxLife, 0, 1);
+        a.mesh.position.copy(this.pos);
+        a.mesh.rotation.copy(this.root.rotation);
+        a.mesh.traverse(function (o) {
+          if (o.isMesh && o.material) o.material.opacity = 0.45 * k;
+        });
+        if (a.life <= 0) {
+          this.game.scene.remove(a.mesh);
+          this.afterimages.splice(i, 1);
+        }
       }
     }
 
@@ -461,6 +546,100 @@ window.WK = window.WK || {};
         if (d < pr.speed * C.perfect.window + 1.2) return true;
       }
       return false;
+    }
+
+    /* ---------- 酒葫芦（R） ---------- */
+    tryDrinkGourd() {
+      const G = WK.CFG.player.gourd;
+      if (this.dead || this.gourdCharges <= 0 || this.gourdCd > 0) {
+        if (this.gourdCharges <= 0) this.game.ui.toast('葫芦已空！');
+        else WK.audio.play('deny');
+        return;
+      }
+      this.gourdCharges--;
+      this.gourdCd = 0.4;
+      this.heal(G.heal);
+      WK.audio.play('gourd');
+      this.game.ui.toast('酒葫芦：' + this.gourdCharges + '/' + G.maxCharges);
+    }
+
+    addGourdCharge() {
+      const G = WK.CFG.player.gourd;
+      if (this.gourdCharges >= G.maxCharges) return;
+      this.gourdCharges++;
+      this.game.ui.toast('酒葫芦补充：' + this.gourdCharges + '/' + G.maxCharges);
+    }
+
+    /* ---------- 变身术（V）：巨猿 ---------- */
+    tryTransform() {
+      const TF = WK.CFG.spells.transform;
+      const cheats = this.game.cheats;
+      if (this.dead || this.transformT > 0 || this.transformCd > 0) return;
+      const need = cheats.isOn('infiniteMana') ? 0 : TF.mana;
+      if (this.mp < need) {
+        this.game.ui.toast('法力不足！');
+        WK.audio.play('deny');
+        return;
+      }
+      this.mp -= need;
+      this.transformT = TF.duration;
+      this.transformHp = TF.hp;
+      this.transformCd = cheats.isOn('noCooldown') ? 0 : TF.cd;
+      this.root.scale.setScalar(2.2);
+      if (this.aura) this.aura.visible = false;
+      WK.audio.play('transform');
+      this.game.ui.flashText('变');
+      this.game.ui.toast('变身巨猿！攻击翻倍，受击不伤本体');
+      this.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.5, this.pos.z), new THREE.Color(1, 0.5, 0.2), 30, 6, 1.2, 3, 7);
+    }
+
+    endTransform() {
+      if (this.transformT <= 0 && this.transformHp <= 0) return;
+      this.transformT = 0;
+      this.transformHp = 0;
+      this.root.scale.setScalar(1);
+      WK.audio.play('transformEnd');
+      this.game.ui.toast('变身结束');
+    }
+
+    /* ---------- 法宝槽（G 切换 / T 使用） ---------- */
+    switchTreasure() {
+      const T = WK.CFG.treasures;
+      this.treasureIndex = (this.treasureIndex + 1) % T.list.length;
+      const item = T.list[this.treasureIndex];
+      this.game.ui.toast('法宝切换：' + item.label);
+      WK.audio.play('uiToggle');
+    }
+
+    useTreasure() {
+      const T = WK.CFG.treasures;
+      if (this.treasureCd > 0 || this.dead) return;
+      const item = T.list[this.treasureIndex];
+      this.treasureCd = this.game.cheats.isOn('noCooldown') ? 0 : item.cd;
+      if (item.id === 'fan') {
+        this.doFan(item);
+      } else if (item.id === 'pearl') {
+        this.treasureEffectT = item.duration;
+        this.game.ui.toast('定风珠：10 秒内免疫击退');
+        WK.audio.play('pearl');
+      }
+    }
+
+    doFan(item) {
+      const p = this.pos;
+      for (const e of this.game.enemies) {
+        if (e.dead) continue;
+        const dx = e.pos.x - p.x, dz = e.pos.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > item.range + e.radius) continue;
+        const ang = Math.abs(U.angleDiff(Math.atan2(dx, dz), this.yaw));
+        if (ang > item.arc / 2) continue;
+        const dir = { x: dx / (d || 1), z: dz / (d || 1) };
+        this.game.combat.hitEnemy(e, item.dmg, dir, item.kb, { heavy: true, quiet: true });
+      }
+      this.game.combat.spawnRing(new THREE.Vector3(p.x, p.y + 0.15, p.z), item.range, 0x88ddff);
+      WK.audio.play('fan');
+      this.game.ui.toast('芭蕉扇！');
     }
 
     /* ---------- 轻击四段连招（每段命中积攒棍势）---------- */
@@ -491,6 +670,7 @@ window.WK = window.WK || {};
     tryHeavy() {
       const C = WK.CFG.player;
       if (this.heavyCd > 0 || this.rollT > 0 || this.parryT > 0 || this.vaultT > 0 || this.attackT > 0 || this.dead) return;
+      if (this.counterT > 0) { this.doCounter(); return; }
       const S = C.stances[this.stance];
       this.combo = 0;
       this.comboBuffer = false;
@@ -548,6 +728,25 @@ window.WK = window.WK || {};
       if (base.shockwave) this.game.ui.flashText('震');
     }
 
+    /* ---------- 识破反击：完美闪避/弹反成功后 2 秒内按重击 ---------- */
+    doCounter() {
+      const C = WK.CFG.player;
+      this.counterT = 0;
+      this.heavyCd = this.game.cheats.isOn('noCooldown') ? 0 : C.heavyCd;
+      this.attackStage = 3;
+      this.attackData = {
+        dmg: 85, range: 4.2, arc: Math.PI * 1.2, dur: 0.7, kb: 18,
+        heavy: true, guardBreak: true, counter: true, launch: true, launchVel: 8,
+        activeStart: 0.12, activeEnd: 0.5
+      };
+      this.attackT = this.attackData.dur;
+      this.yaw = this.aimYaw();
+      WK.audio.play('heavyHit');
+      this.game.ui.flashText('识破');
+      this.game.combat.addShake(0.5);
+      this.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z), new THREE.Color(1, 0.9, 0.5), 26, 6, 1, 2, 6);
+    }
+
     executeHeavy() {
       const C = WK.CFG.player;
       const S = C.stances[this.stance];
@@ -593,13 +792,13 @@ window.WK = window.WK || {};
         if (w.thrust) {
           this.game.combat.playerThrust(this, w);
         } else if (w.heavy) {
-          this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, heavy: true, guardBreak: w.guardBreak });
+          this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, heavy: true, guardBreak: w.guardBreak, launch: w.launch, launchVel: w.launchVel });
         } else {
           this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, light: true, launch: w.launch, launchVel: w.launchVel });
         }
       }
       if (this.attackT <= 0) {
-        if (this.attackStage === 3 && w.heavy && !w.thrust) {
+        if (this.attackStage === 3 && w.heavy && !w.thrust && w.aoe) {
           // 劈棍重击落地震击（震荡波/破防随棍势等级）
           this.game.combat.playerSlam(this, w.aoe, w.dmg, w.kb, { shockwave: w.shockwave, guardBreak: w.guardBreak });
         }
@@ -624,10 +823,25 @@ window.WK = window.WK || {};
       this.parryT = C.parry.dur;
       this.parryCd = this.game.cheats.isOn('noCooldown') ? 0 : C.parry.cd;
       this.parryHitSet.clear();
+      this.parrySuccess = false;
+      this.parryManaPaid = false;
       this.vel.x *= 0.2;
       this.vel.z *= 0.2;
       this.yaw = this.aimYaw();
       WK.audio.play('whoosh');
+    }
+
+    finishParry() {
+      if (this.parrySuccess || this.parryManaPaid) return;
+      this.parryManaPaid = true;
+      const C = WK.CFG.player.parry;
+      if (this.mp >= C.manaCost) {
+        this.mp -= C.manaCost;
+      }
+      this.hurtT = Math.max(this.hurtT, 0.15);
+      this.takeDamage(C.failDmg, { x: -this.fwd.x, z: -this.fwd.z }, 'parry');
+      WK.audio.play('block');
+      this.game.ui.toast('铜头铁臂未弹中，法力受损');
     }
 
     updateParry(dt) {
@@ -638,7 +852,10 @@ window.WK = window.WK || {};
         const d = Math.hypot(pr.pos.x - p.x, pr.pos.z - p.z);
         if (d < C.radius + 0.5) {
           const ang = Math.abs(U.angleDiff(Math.atan2(pr.pos.x - p.x, pr.pos.z - p.z), this.yaw));
-          if (ang < C.arc / 2) pr.reflect();
+          if (ang < C.arc / 2) {
+            pr.reflect();
+            this.onParrySuccess();
+          }
         }
       }
       for (const e of this.game.enemies) {
@@ -649,8 +866,25 @@ window.WK = window.WK || {};
           const dx = e.pos.x - p.x, dz = e.pos.z - p.z;
           const dd = d || 1;
           this.game.combat.hitEnemy(e, C.pushDmg, { x: dx / dd, z: dz / dd }, 7, { quiet: true });
+          this.onParrySuccess(e);
         }
       }
+    }
+
+    onParrySuccess(target) {
+      if (this.parrySuccess) return;
+      this.parrySuccess = true;
+      this.addMomentum(2);
+      this.counterT = WK.CFG.player.perfect.counterWindow;
+      if (target) {
+        target.staggerT = Math.max(target.staggerT, 0.9);
+        target.knockVel.x += (target.pos.x - this.pos.x) * 2;
+        target.knockVel.z += (target.pos.z - this.pos.z) * 2;
+      }
+      WK.audio.play('parry');
+      this.game.combat.addShake(0.3);
+      this.game.ui.flashText('铁');
+      this.game.ui.toast('铜头铁臂！');
     }
 
     /* ---------- 物理 ---------- */
@@ -773,12 +1007,26 @@ window.WK = window.WK || {};
         return false;
       }
       if (this.iFrames > 0) return false;
+      // 变身巨猿：受伤只扣变身血条，不伤本体
+      if (this.transformT > 0) {
+        this.transformHp -= dmg;
+        this.hurtT = 0.25;
+        this.game.combat.onPlayerHurt(dmg);
+        if (this.transformHp <= 0) {
+          this.transformHp = 0;
+          this.endTransform();
+        }
+        return true;
+      }
       this.hp -= dmg;
       if (cheats.isOn('infiniteHealth')) this.hp = this.maxHp;
       this.hurtT = 0.35;
-      this.vel.x += (dir ? dir.x : 0) * 5;
-      this.vel.z += (dir ? dir.z : 0) * 5;
-      if (this.grounded) this.vel.y = Math.min(this.vel.y, 3.5);
+      // 定风珠：免疫击退（仍受伤害）
+      if (!(this.treasureEffectT > 0)) {
+        this.vel.x += (dir ? dir.x : 0) * 5;
+        this.vel.z += (dir ? dir.z : 0) * 5;
+        if (this.grounded) this.vel.y = Math.min(this.vel.y, 3.5);
+      }
       this.game.combat.onPlayerHurt(dmg);
       if (this.hp <= 0) {
         this.hp = 0;
@@ -820,6 +1068,18 @@ window.WK = window.WK || {};
       this.attackStage = -1;
       this.combo = 0;
       this.comboBuffer = false;
+      this.counterT = 0;
+      this.gourdCharges = WK.CFG.player.gourd.maxCharges;
+      this.gourdCd = 0;
+      this.transformT = 0;
+      this.transformHp = 0;
+      this.transformCd = 0;
+      this.treasureIndex = 0;
+      this.treasureCd = 0;
+      this.treasureEffectT = 0;
+      this.root.scale.setScalar(1);
+      for (const a of this.afterimages) this.game.scene.remove(a.mesh);
+      this.afterimages = [];
       this.yaw = -Math.PI / 2;
       this.body.rotation.set(0, 0, 0);
       this.root.position.copy(this.pos);

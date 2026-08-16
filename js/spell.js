@@ -106,6 +106,7 @@ window.WK = window.WK || {};
       this.pos = pos.clone();
       this.yaw = 0;
       this.target = target;
+      this.dmg = S.dmgScale ? Math.max(2, Math.round(S.dmg * S.dmgScale)) : S.dmg;
       this.baseOpacities = [];
 
       const parts = WK.buildMonkey({ gold: true });
@@ -160,7 +161,7 @@ window.WK = window.WK || {};
             this.atkT = this.S.atkCd;
             this.swingT = 0.35;
             const d2 = dist || 1;
-            this.game.combat.hitEnemy(this.target, this.S.dmg, { x: dx / d2, z: dz / d2 }, 3, { quiet: true });
+            this.game.combat.hitEnemy(this.target, this.dmg, { x: dx / d2, z: dz / d2 }, 3, { quiet: true });
             WK.audio.play('whoosh');
           }
         }

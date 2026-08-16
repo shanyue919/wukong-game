@@ -59,6 +59,14 @@ window.WK = window.WK || {};
       this.phase = 1;
       this.bossMove = null;
 
+      // 韧性/破防：连续受击降低韧性，归零进入可处决硬直
+      this.poiseMax = C.poiseMax || 100;
+      this.poise = this.poiseMax;
+      this.poiseRegenDelay = C.poiseRegenDelay || 3;
+      this.poiseRecover = C.poiseRecover || 1;
+      this.poiseRegenT = 0;
+      this.brokenT = 0;
+
       this.buildMesh();
       this.buildHpBar();
       this.game.scene.add(this.root);
@@ -148,6 +156,12 @@ window.WK = window.WK || {};
       if (this.flashT <= 0) this.setFlash(false);
       // 攻击冷却递减（此前缺失导致敌人只能攻击一次 —— 重要修复）
       this.atkCd = Math.max(0, this.atkCd - dt);
+
+      // 韧性恢复：脱离受击一段时间后慢慢回满
+      this.poiseRegenT += dt;
+      if (this.poiseRegenT > this.poiseRegenDelay && this.poise < this.poiseMax) {
+        this.poise = Math.min(this.poiseMax, this.poise + this.poiseMax * 0.35 * dt);
+      }
 
       // 冰封：完全静止（每帧保持速度清零，杜绝滑行）
       if (this.frozenT > 0) {
@@ -387,6 +401,16 @@ window.WK = window.WK || {};
       this.hp -= dmg;
       this.flashT = 0.16;
       this.setFlash(true);
+      // 韧性削减：破防后进入可处决硬直
+      this.poiseRegenT = 0;
+      if (this.poise > 0) {
+        this.poise = Math.max(0, this.poise - (dmg * 0.6 + (kb || 0) * 2));
+        if (this.poise <= 0) {
+          this.poise = 0;
+          this.brokenT = this.poiseRecover;
+          this.staggerT = Math.max(this.staggerT, this.brokenT);
+        }
+      }
       if (dir) {
         this.knockVel.x += dir.x * (kb || 3);
         this.knockVel.z += dir.z * (kb || 3);
@@ -442,6 +466,9 @@ window.WK = window.WK || {};
     respawn() {
       this.dead = false;
       this.hp = this.maxHp;
+      this.poise = this.poiseMax;
+      this.brokenT = 0;
+      this.poiseRegenT = 0;
       this.pos.copy(this.spawnPoint);
       this.vel.set(0, 0, 0);
       this.knockVel.set(0, 0, 0);
@@ -464,6 +491,14 @@ window.WK = window.WK || {};
     updateModel() {}
 
     name() { return this.type === 'wolf' ? '狼妖' : '石卫'; }
+
+    /* 是否可被处决：低血量 + 定身/硬直/破防 */
+    canExecute() {
+      if (this.dead) return false;
+      const EX = WK.CFG.player.execute;
+      return (this.hp / this.maxHp) < EX.hpThreshold &&
+        (this.frozenT > 0 || this.staggerT > 0 || this.brokenT > 0);
+    }
   }
 
   /* ================= 狼妖 ================= */

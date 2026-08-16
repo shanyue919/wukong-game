@@ -86,6 +86,7 @@ window.WK = window.WK || {};
     }
     key(code) { return this.keys.has(code); }
     keyPressed(code) { return this.pressed.has(code); }
+      consumePressed(code) { return this.pressed.delete(code); }
     btn(button) { return !!this.buttons[button]; }
     btnPressed(button) { return this.buttonPressed.has(button); }
     requestLock() {

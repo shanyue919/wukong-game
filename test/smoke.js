@@ -248,8 +248,8 @@ check(game.spells.cast('clone') === true, '分身术施放成功');
 check(game.spells.clones.length === 1, '金色分身已生成');
 tick(180); // 3 秒
 check(wolfF2.hp < chp, '分身攻击命中敌人 (' + chp + ' → ' + wolfF2.hp.toFixed(1) + ')');
-tick(Math.round(6 / DT));
-check(game.spells.clones.length === 0, '分身 8 秒后消散');
+tick(Math.round(12 / DT));
+check(game.spells.clones.length === 0, '分身 12 秒后消散');
 wolfF2.frozenT = 0;
 
 // ---------- 技能冷却 / 无冷却 ----------
@@ -420,12 +420,12 @@ const ghp3b = g3.hp;
 const from = new THREE.Vector3(P.pos.x + 3, P.pos.y + 2.2, P.pos.z);
 const pr = new WK.Projectile(game, g3, from, new THREE.Vector3(-1, 0, 0), { projSpeed: 10, projDmg: 14, projGravity: 0, color: 0x6d6d74, size: 0.32, shape: 'rock' });
 game.projectiles.push(pr);
-WK.input.simulateKey('KeyR', true);
+WK.input.simulateKey('KeyF', true);
 tick(2);
-WK.input.simulateKey('KeyR', false);
-check(P.parryT > 0, '棍花格挡启动');
+WK.input.simulateKey('KeyF', false);
+check(P.parryT > 0, '铜头铁臂启动');
 tick(30);
-check(pr.parried === true, '棍花弹反投石');
+check(pr.parried === true, '铜头铁臂弹反投石');
 tick(60);
 check(g3.hp < ghp3b, '弹反的投石飞回命中投掷者 (' + ghp3b + ' → ' + g3.hp.toFixed(1) + ')');
 
@@ -448,6 +448,7 @@ WK.input.simulateKey('ShiftLeft', false);
 check(game.slowT > 0 && game.timeScale < 1, '完美闪避触发子弹时间（slowT=' + game.slowT.toFixed(2) + '）');
 tick(170); // ~2.8 秒真实时间
 check(Math.abs(game.timeScale - 1) < 0.01, '子弹时间结束后时间流速恢复');
+P.counterT = 0; // 清除识破窗口，后续测试普通重击
 
 // ---------- 锁定系统（Q） ----------
 game.cycleLockTarget();
@@ -633,6 +634,7 @@ tick(2);
 WK.input.simulateKey('ShiftLeft', false);
 check(P.momentum >= 1, '完美闪避积攒 1 格棍势（' + P.momentum + ' 格）');
 tick(170); // 等子弹时间结束
+P.counterT = 0; // 清除识破窗口，后续测试普通重击
 
 // ---------- 棍式切换（X 循环） ----------
 WK.input.simulateKey('KeyX', true); tick(2); WK.input.simulateKey('KeyX', false);
@@ -709,6 +711,70 @@ tick(30);
 check(wGB.state !== 'windup', '破防打断敌人前摇');
 check(wGB.staggerT > 0.3, '破防造成长硬直 (staggerT=' + wGB.staggerT.toFixed(2) + ')');
 check(P.momentum === 0, '破防劈击消耗棍势');
+
+// ---------- 酒葫芦 ----------
+clearEnemies();
+P.hp = 30;
+const gourdBefore = P.gourdCharges;
+WK.input.simulateKey('KeyR', true); tick(1); WK.input.simulateKey('KeyR', false);
+check(P.gourdCharges === gourdBefore - 1 && P.hp > 30, '酒葫芦回血并消耗次数');
+const gGolem = game.debugSpawnEnemy('golem', P.pos.x, P.pos.z + 2);
+gGolem.hp = 1; gGolem.atkCd = 999;
+game.cheats.set('oneHit', true, { quiet: true });
+WK.input.simulateButton(0, true); tick(20); WK.input.simulateButton(0, false);
+tick(5);
+check(P.gourdCharges === gourdBefore, '击杀精英恢复酒葫芦次数');
+game.cheats.set('oneHit', false, { quiet: true });
+
+// ---------- 变身术 ----------
+game.cheats.set('infiniteMana', true, { quiet: true });
+game.cheats.set('invincible', false, { quiet: true });
+P.mp = P.maxMp;
+WK.input.simulateKey('KeyV', true); tick(1); WK.input.simulateKey('KeyV', false);
+check(P.transformT > 0 && P.transformHp > 0, '变身巨猿激活');
+const bodyHp = P.hp;
+P.takeDamage(50, { x: 0, z: 1 }, 'test');
+check(P.hp === bodyHp && P.transformHp < P.transformMaxHp, '变身期间受伤不扣本体');
+P.endTransform();
+game.cheats.set('invincible', true, { quiet: true });
+game.cheats.set('infiniteMana', false, { quiet: true });
+
+// ---------- 法宝 ----------
+const treasureIdx0 = P.treasureIndex;
+WK.input.simulateKey('KeyG', true); tick(1); WK.input.simulateKey('KeyG', false);
+check(P.treasureIndex === (treasureIdx0 + 1) % WK.CFG.treasures.list.length, '法宝槽切换');
+const wTreasure = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 3);
+wTreasure.hp = 50; wTreasure.atkCd = 999;
+const wTreasureHp = wTreasure.hp;
+P.treasureIndex = 0; // 芭蕉扇
+P.treasureCd = 0;
+WK.input.simulateKey('KeyT', true); tick(1); WK.input.simulateKey('KeyT', false);
+tick(5);
+check(wTreasure.hp < wTreasureHp, '芭蕉扇吹飞/伤害前方敌人');
+
+// ---------- 处决 ----------
+clearEnemies();
+P.teleport(0, undefined, 10);
+game.cameraYaw = 0; P.yaw = 0;
+const wExec = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 1.5);
+wExec.hp = 1; wExec.freeze(2);
+const execHp = wExec.hp;
+WK.input.simulateKey('KeyE', true); tick(1); WK.input.simulateKey('KeyE', false);
+tick(5);
+check(wExec.dead === true, '处决击杀低血量定身敌人');
+
+// ---------- 识破反击 ----------
+P.counterT = 2;
+P.heavyCd = 0;
+P.attackT = 0;
+P.attackStage = -1;
+P.attackData = null;
+P.momentum = 3;
+const wCounter = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 2);
+wCounter.hp = 500; wCounter.atkCd = 999;
+WK.input.simulateButton(2, true); tick(1); WK.input.simulateButton(2, false);
+tick(2);
+check(P.counterT === 0 && P.attackData && P.attackData.counter === true, '识破反击触发（完美闪避/弹反后重击）');
 
 // ---------- AI 长跑稳定性 ----------
 let stable = true;

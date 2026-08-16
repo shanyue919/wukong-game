@@ -15,12 +15,15 @@ window.WK = window.WK || {};
     '<tr><td>鼠标左键 / J</td><td>金箍棒四段连击（快·快·横扫·挑空，命中积攒棍势）</td></tr>' +
     '<tr><td>鼠标右键 / K</td><td>重击：消耗全部棍势释放强化攻击（劈棍按住蓄力）</td></tr>' +
     '<tr><td>X</td><td>切换棍式：劈棍（蓄力重击）→ 戳棍（远程突刺）→ 立棍（撑棍腾空横扫）</td></tr>' +
-    '<tr><td>R</td><td>棍花格挡：旋转棍花，弹反远程攻击</td></tr>' +
-    '<tr><td>Shift</td><td>翻滚闪避（命中前 0.3 秒内闪避触发子弹时间）</td></tr>' +
+    '<tr><td>F</td><td>铜头铁臂：格挡/弹反，成功震开敌人 + 2 格棍势</td></tr>' +
+    '<tr><td>R</td><td>酒葫芦回血（初始 3 次，击杀精英/Boss 恢复 1 次）</td></tr>' +
+    '<tr><td>Shift</td><td>翻滚闪避（命中前 0.3 秒内闪避触发残影 + 子弹时间 1.5 秒）</td></tr>' +
     '<tr><td>空格</td><td>跳跃 / 二段跳</td></tr>' +
     '<tr><td>Q</td><td>锁定 / 切换最近敌人（视角跟随）</td></tr>' +
-    '<tr><td>C</td><td>定身术（消耗 30 法力，冷却 8 秒）</td></tr>' +
-    '<tr><td>E</td><td>分身术（消耗 50 法力，冷却 12 秒）</td></tr>' +
+    '<tr><td>C</td><td>定身术（消耗 30 法力，冷却 8 秒，Boss 1 秒）</td></tr>' +
+    '<tr><td>E</td><td>处决（低血量+定身/硬直）/ 毫毛分身（3 个分身 12 秒）</td></tr>' +
+    '<tr><td>V</td><td>变身术：巨猿 20 秒独立血条，攻击翻倍</td></tr>' +
+    '<tr><td>G / T</td><td>法宝：G 切换 / T 使用（芭蕉扇、定风珠）</td></tr>' +
     '<tr><td>B（按住）</td><td>调息回血：站立不动时每秒回复 15 生命</td></tr>' +
     '<tr><td>—</td><td>每击杀一名敌人回复 10 点生命</td></tr>' +
     '<tr><td>F1</td><td>呼出 / 隐藏作弊菜单</td></tr>' +
@@ -58,7 +61,9 @@ window.WK = window.WK || {};
         '<span class="chip">第 <b id="wave-count">1</b> 波</span>' +
         '<span class="chip" id="stance-chip">棍式：<b id="stance-name">劈棍</b></span>' +
         '<span class="chip hidden" id="lock-chip">锁定：<b id="lock-name">-</b></span>' +
-        '<span class="chip hidden" id="meditate-chip">调息回血中…</span>' +
+        '<span class="chip" id="gourd-chip">葫芦 <b id="gourd-count">3/3</b></span>' +
+          '<span class="chip" id="treasure-chip">法宝：<b id="treasure-name">芭蕉扇</b></span>' +
+          '<span class="chip hidden" id="meditate-chip">调息回血中…</span>' +
         '<span class="chip hidden" id="speed-chip">速度 x<b id="speed-val">1</b></span>' +
         '<span class="chip hidden" id="fps-chip"><b id="fps-val">60</b> FPS</span></div>' +
         '<div class="cheat-badges" id="cheat-badges"></div>';
@@ -79,6 +84,10 @@ window.WK = window.WK || {};
       d.fpsChip = hud.querySelector('#fps-chip');
       d.fpsVal = hud.querySelector('#fps-val');
       d.badges = hud.querySelector('#cheat-badges');
+      d.gourdCount = hud.querySelector('#gourd-count');
+      d.gourdChip = hud.querySelector('#gourd-chip');
+      d.treasureName = hud.querySelector('#treasure-name');
+      d.treasureChip = hud.querySelector('#treasure-chip');
 
       // Boss 独立血条（黑风大王）
       const bossBar = document.createElement('div');
@@ -94,22 +103,40 @@ window.WK = window.WK || {};
       d.bossFill = bossBar.querySelector('#boss-fill');
       d.bossPhase = bossBar.querySelector('#boss-phase');
 
+      // 变身巨猿独立血条
+      const transformBar = document.createElement('div');
+      transformBar.id = 'transform-bar';
+      transformBar.className = 'hidden';
+      transformBar.innerHTML =
+        '<div class="boss-name">巨猿变身</div>' +
+        '<div class="boss-bar transform"><div class="boss-fill transform-fill" id="transform-fill"></div></div>' +
+        '<div class="boss-phase" id="transform-time">20.0s</div>';
+      document.body.appendChild(transformBar);
+      d.transformBar = transformBar;
+      d.transformFill = transformBar.querySelector('#transform-fill');
+      d.transformTime = transformBar.querySelector('#transform-time');
+
       const spellBar = document.createElement('div');
       spellBar.id = 'spell-bar';
       spellBar.innerHTML =
         '<div class="spell" id="spell-freeze"><div class="cd" id="cd-freeze"></div><div class="spell-glyph">定</div>' +
         '<div class="spell-name">定身术</div><div class="spell-key">C</div></div>' +
         '<div class="spell" id="spell-clone"><div class="cd" id="cd-clone"></div><div class="spell-glyph">分</div>' +
-        '<div class="spell-name">分身术</div><div class="spell-key">E</div></div>';
+        '<div class="spell-name">分身术</div><div class="spell-key">E</div></div>' +
+        '<div class="spell" id="spell-transform"><div class="cd" id="cd-transform"></div><div class="spell-glyph">变</div>' +
+        '<div class="spell-name">变身术</div><div class="spell-key">V</div></div>';
       document.body.appendChild(spellBar);
       // 技能键位从配置读取
       const keyLabel = function (code) { return String(code || '').replace('Key', ''); };
       spellBar.querySelector('#spell-freeze .spell-key').textContent = keyLabel(WK.CFG.spells.freeze.key);
       spellBar.querySelector('#spell-clone .spell-key').textContent = keyLabel(WK.CFG.spells.clone.key);
+      spellBar.querySelector('#spell-transform .spell-key').textContent = keyLabel(WK.CFG.spells.transform.key);
       d.spellFreeze = spellBar.querySelector('#spell-freeze');
       d.spellClone = spellBar.querySelector('#spell-clone');
+      d.spellTransform = spellBar.querySelector('#spell-transform');
       d.cdFreeze = spellBar.querySelector('#cd-freeze');
       d.cdClone = spellBar.querySelector('#cd-clone');
+      d.cdTransform = spellBar.querySelector('#cd-transform');
 
       const chargeBar = document.createElement('div');
       chargeBar.id = 'charge-bar';
@@ -322,15 +349,31 @@ window.WK = window.WK || {};
         d.bossBar.classList.add('hidden');
       }
 
+      // 酒葫芦 / 法宝 / 变身独立血条
+      d.gourdCount.textContent = p.gourdCharges + '/' + WK.CFG.player.gourd.maxCharges;
+      d.gourdChip.classList.toggle('full', p.gourdCharges >= WK.CFG.player.gourd.maxCharges);
+      d.treasureName.textContent = WK.CFG.treasures.list[p.treasureIndex].label;
+      if (p.transformT > 0) {
+        d.transformBar.classList.remove('hidden');
+        d.transformFill.style.width = (U.clamp(p.transformHp / p.transformMaxHp, 0, 1) * 100).toFixed(1) + '%';
+        d.transformTime.textContent = p.transformT.toFixed(1) + 's';
+      } else {
+        d.transformBar.classList.add('hidden');
+      }
+
       // 技能冷却环
       const freezePct = this.game.spells.cooldownPct('freeze');
       const clonePct = this.game.spells.cooldownPct('clone');
+      const transformPct = U.clamp(p.transformCd / WK.CFG.spells.transform.cd, 0, 1);
       const freezeReady = this.game.spells.ready('freeze');
       const cloneReady = this.game.spells.ready('clone');
+      const transformReady = p.transformCd <= 0 || this.game.cheats.isOn('noCooldown');
       const freezeMana = p.mp >= WK.CFG.spells.freeze.mana;
       const cloneMana = p.mp >= WK.CFG.spells.clone.mana;
+      const transformMana = p.mp >= WK.CFG.spells.transform.mana;
       this.updateCd(d.cdFreeze, d.spellFreeze, freezePct, freezeReady, freezeMana);
       this.updateCd(d.cdClone, d.spellClone, clonePct, cloneReady, cloneMana);
+      this.updateCd(d.cdTransform, d.spellTransform, transformPct, transformReady, transformMana);
 
       // 触屏模式：技能冷却同步到右上角 定/分 按钮
       if (U.hasDOM() && document.body.classList.contains('touch-mode')) {

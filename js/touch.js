@@ -49,12 +49,14 @@ window.WK = window.WK || {};
         '<button class="tbtn" id="tb-heavy">重</button>' +
         '<button class="tbtn" id="tb-roll">闪</button>' +
         '<button class="tbtn" id="tb-jump">跳</button>' +
-        '<button class="tbtn" id="tb-parry">棍</button>' +
+        '<button class="tbtn" id="tb-parry">铁</button>' +
         '<button class="tbtn" id="tb-lock">锁</button>' +
         '<button class="tbtn" id="tb-stance">式</button>' +
         '<button class="tbtn" id="tb-spell1">定</button>' +
         '<button class="tbtn" id="tb-spell2">分</button>' +
-        '<button class="tbtn" id="tb-heal">息</button>' +
+        '<button class="tbtn" id="tb-heal">酒</button>' +
+        '<button class="tbtn small" id="tb-transform">变</button>' +
+        '<button class="tbtn small" id="tb-treasure">宝</button>' +
         '<div id="touch-hint">触屏模式：左侧拖动 = 移动 · 右侧拖动 = 视角</div>';
       document.body.appendChild(layer);
       this.dom = { layer, joyBase: layer.querySelector('#joy-base'), joyKnob: layer.querySelector('#joy-knob') };
@@ -71,18 +73,20 @@ window.WK = window.WK || {};
       bindBtn('#tb-heavy', () => { game.autoLockMobile(); input.simulateButton(2, true); }, () => input.simulateButton(2, false));
       bindBtn('#tb-roll', () => input.simulateKey('ShiftLeft', true), () => input.simulateKey('ShiftLeft', false));
       bindBtn('#tb-jump', () => input.simulateKey('Space', true), () => input.simulateKey('Space', false));
-      bindBtn('#tb-parry', () => input.simulateKey('KeyR', true), () => input.simulateKey('KeyR', false));
+      bindBtn('#tb-parry', () => input.simulateKey('KeyF', true), () => input.simulateKey('KeyF', false));
       bindBtn('#tb-lock', () => input.simulateKey('KeyQ', true), () => input.simulateKey('KeyQ', false));
       bindBtn('#tb-stance', () => input.simulateKey('KeyX', true), () => input.simulateKey('KeyX', false));
       bindBtn('#tb-spell1', () => input.simulateKey('KeyC', true), () => input.simulateKey('KeyC', false));
       bindBtn('#tb-spell2', () => input.simulateKey('KeyE', true), () => input.simulateKey('KeyE', false));
-      bindBtn('#tb-heal', () => input.simulateKey('KeyB', true), () => input.simulateKey('KeyB', false));
+      bindBtn('#tb-heal', () => input.simulateKey('KeyR', true), () => input.simulateKey('KeyR', false));
       bindBtn('#tb-pause', () => {
         if (game.state === 'playing') game.pause();
         else if (game.state === 'paused') game.resume();
       });
       bindBtn('#tb-cheat', () => game.cheats.togglePanel());
       bindBtn('#tb-set', () => game.ui.toggleSettingsPanel());
+        bindBtn('#tb-transform', () => input.simulateKey('KeyV', true), () => input.simulateKey('KeyV', false));
+        bindBtn('#tb-treasure', () => input.simulateKey('KeyG', true), () => input.simulateKey('KeyG', false));
 
       // ---- 摇杆 + 视角（多点触控，按 identifier 跟踪）----
       layer.addEventListener('touchstart', (e) => {

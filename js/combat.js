@@ -97,6 +97,7 @@ window.WK = window.WK || {};
     /* 对敌人造成伤害（一击必杀作弊在此生效） */
     hitEnemy(e, dmg, dir, kb, opts) {
       opts = opts || {};
+      if (this.game.player.transformT > 0) dmg *= WK.CFG.spells.transform.dmgMul;
       let d = dmg;
       if (this.game.cheats.isOn('oneHit')) d = 99999;
       this.spawnDmgNumber(e, d, opts.heavy);
@@ -117,7 +118,36 @@ window.WK = window.WK || {};
         this.addShake(0.3);
         // 击杀回血
         this.game.player.heal(WK.CFG.player.killHeal);
+        // 精英/Boss 恢复酒葫芦次数
+        if (e.isBoss || e.type === 'golem') this.game.player.addGourdCharge();
       }
+    }
+
+    /* 处决：低血量且处于定身/硬直/破防的敌人，近身按 E */
+    tryExecute(player) {
+      const EX = WK.CFG.player.execute;
+      let target = null, best = EX.range;
+      for (const e of this.game.enemies) {
+        if (!e.canExecute || !e.canExecute()) continue;
+        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        if (d < best + e.radius) {
+          const ang = Math.abs(U.angleDiff(Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z), player.yaw));
+          if (ang < 1.2) {
+            best = d; target = e;
+          }
+        }
+      }
+      if (!target) return false;
+      const dir = new THREE.Vector3(target.pos.x - player.pos.x, 0, target.pos.z - player.pos.z).normalize();
+      this.hitEnemy(target, EX.dmg, { x: dir.x, z: dir.z }, 20, { heavy: true, quiet: true });
+      this.spawnFloatText(target.pos.x, target.pos.y + 2.4, target.pos.z, '处决!', '#ff5555');
+      this.game.ui.flashText('斩');
+      this.game.slowT = Math.max(this.game.slowT, 0.8);
+      this.game.timeScale = Math.min(this.game.timeScale, 0.3);
+      this.game.hitStopT = Math.max(this.game.hitStopT, 0.15);
+      this.addShake(0.9);
+      WK.audio.play('execute');
+      return true;
     }
 
     /* 敌人（或投掷物）命中玩家；ground 为地面攻击（立棍腾空可躲避） */

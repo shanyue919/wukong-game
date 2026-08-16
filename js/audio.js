@@ -114,6 +114,13 @@ window.WK = window.WK || {};
         case 'guardBreak': this._noise(0.2, 0.55, 2600, 1.5, 900); this._tone(1100, 0.15, 'square', 0.18, 400); break;
         case 'momentum':  this._tone(880, 0.16, 'sine', 0.16, 1170); this._tone(1170, 0.28, 'sine', 0.14, 1560); break;
         case 'vault':     this._noise(0.3, 0.3, 900, 1, 2600); this._tone(300, 0.25, 'sine', 0.14, 700); break;
+        case 'parry':     this._noise(0.08, 0.4, 3500, 2, 1400); this._tone(1200, 0.12, 'square', 0.22, 500); break;
+        case 'gourd':     this._tone(520, 0.15, 'sine', 0.18, 780); this._tone(780, 0.25, 'sine', 0.16, 1040); break;
+        case 'execute':   this._noise(0.3, 0.7, 1200, 1.5, 200); this._tone(200, 0.4, 'sawtooth', 0.3, 50); break;
+        case 'transform': this._noise(0.6, 0.8, 180, 0.8, 60); this._tone(80, 0.6, 'sawtooth', 0.35, 40); break;
+        case 'transformEnd': this._tone(400, 0.3, 'sine', 0.2, 120); break;
+        case 'fan':       this._noise(0.5, 0.5, 700, 1.2, 100); this._tone(200, 0.4, 'sine', 0.2, 60); break;
+        case 'pearl':     this._tone(900, 0.3, 'sine', 0.16, 1400); this._tone(1400, 0.4, 'sine', 0.14, 1800); break;
       }
     }
   }
