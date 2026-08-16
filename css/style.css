@@ -408,3 +408,22 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
 
 #boss-bar.elite .boss-bar { border-color: #ff8a4a; box-shadow: 0 0 14px rgba(255,138,74,0.4); }
 #boss-bar.elite .boss-fill { background: linear-gradient(180deg, #ffb347, #d14a1a); }
+
+/* ---------- 触屏按键布局编辑 / 法宝使用按钮 ---------- */
+#tb-layout { left: 10px; top: 10px; }
+#tb-treasure-use { width: 64px; height: 64px; right: 22px; bottom: 236px; font-size: 20px; }
+#touch-layer.layout-edit .tbtn {
+  border-color: #ffd76a;
+  box-shadow: 0 0 10px rgba(255,215,106,0.8);
+  cursor: grab;
+}
+#touch-layer.layout-edit .tbtn:active { cursor: grabbing; }
+
+/* ---------- 自定义按键面板 ---------- */
+#keys-panel {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(420px, 90vw); max-height: 70vh; overflow-y: auto;
+  background: rgba(8,10,16,0.96); border: 1px solid #d4af37; border-radius: 10px;
+  padding: 18px; z-index: 46; color: #e8dfc8;
+}
+.key-row .key-val { min-width: 60px; }

@@ -804,6 +804,12 @@ check(wBone.name() === '白骨精' && wBone.isBoss, '白骨精 Boss 生成');
 const wWind = game.debugSpawnEnemy('huangfeng', P.pos.x, P.pos.z + 2);
 check(wWind.name() === '黄风怪' && wWind.isBoss, '黄风怪 Boss 生成');
 
+// ---------- 自定义按键 ----------
+WK.KeyBinds.set('jumpKey', 'KeyU');
+check(WK.KeyBinds.get('jumpKey') === 'KeyU', '自定义按键保存/读取');
+WK.KeyBinds.reset();
+check(WK.KeyBinds.get('jumpKey') === 'Space', '自定义按键恢复默认');
+
 // ---------- AI 长跑稳定性 ----------
 let stable = true;
 tick(600, (i) => {

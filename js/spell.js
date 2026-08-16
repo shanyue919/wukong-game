@@ -30,8 +30,8 @@ window.WK = window.WK || {};
 
       if (this.game.state !== 'playing' || this.game.player.dead) return;
       const input = WK.input;
-      if (input.keyPressed(WK.CFG.spells.freeze.key)) this.cast('freeze');
-      if (input.keyPressed(WK.CFG.spells.clone.key)) this.cast('clone');
+      if (input.keyPressed(WK.KeyBinds.get('freezeKey'))) this.cast('freeze');
+      if (input.keyPressed(WK.KeyBinds.get('cloneKey'))) this.cast('clone');
     }
 
     cast(id) {

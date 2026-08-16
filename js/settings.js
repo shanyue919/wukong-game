@@ -54,4 +54,53 @@ window.WK = window.WK || {};
   }
 
   WK.Settings = Settings;
+
+  /* ---------- 自定义按键（localStorage 持久化） ---------- */
+  const KEY_DEFAULTS = {
+    lightKey: 'KeyJ',
+    heavyKey: 'KeyK',
+    rollKey: 'ShiftLeft',
+    jumpKey: 'Space',
+    parryKey: 'KeyF',
+    stanceKey: 'KeyX',
+    lockKey: 'KeyQ',
+    freezeKey: 'KeyC',
+    cloneKey: 'KeyE',
+    transformKey: 'KeyV',
+    gourdKey: 'KeyR',
+    treasureSwitchKey: 'KeyY',
+    treasureUseKey: 'KeyT',
+    codexKey: 'KeyG',
+    minimapKey: 'KeyM',
+    muteKey: 'KeyN',
+    helpKey: 'KeyH',
+    settingsKey: 'KeyO'
+  };
+
+  class KeyBinds {
+    constructor() {
+      this.keys = Object.assign({}, KEY_DEFAULTS);
+    }
+    load() {
+      if (!WK.util.hasDOM()) return;
+      try {
+        const raw = window.localStorage.getItem('wk-keybinds');
+        if (raw) Object.assign(this.keys, JSON.parse(raw));
+      } catch (e) {}
+    }
+    save() {
+      if (!WK.util.hasDOM()) return;
+      try { window.localStorage.setItem('wk-keybinds', JSON.stringify(this.keys)); } catch (e) {}
+    }
+    get(name) { return this.keys[name] !== undefined ? this.keys[name] : KEY_DEFAULTS[name]; }
+    set(name, code) {
+      this.keys[name] = code;
+      this.save();
+    }
+    reset() {
+      this.keys = Object.assign({}, KEY_DEFAULTS);
+      this.save();
+    }
+  }
+  WK.KeyBinds = new KeyBinds();
 })();

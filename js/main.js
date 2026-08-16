@@ -26,6 +26,7 @@ window.WK = window.WK || {};
       // 画质分级（自动/高/中/低）：须在渲染器与场景构建前解析
       this.settings = new WK.Settings();
       this.settings.load();
+      WK.KeyBinds.load();
       const qEarly = this.queryParams();
       if (qEarly.bench) this.bench.enabled = true;
       this.qualityTier = this.resolveQuality(qEarly, opts);
@@ -359,13 +360,14 @@ window.WK = window.WK || {};
       const input = WK.input;
       if (input.keyPressed('F1')) this.cheats.togglePanel();
       if (input.keyPressed('F3')) { this.fpsMeterOn = !this.fpsMeterOn; this.ui.toast('帧率显示：' + (this.fpsMeterOn ? '开' : '关')); }
-      if (input.keyPressed('KeyH')) this.ui.toggleHelp();
-      if (input.keyPressed('KeyM')) { this.minimapOpen = !this.minimapOpen; this.ui.toggleMinimap(this.minimapOpen); }
-      if (input.keyPressed('KeyG')) { this.codexOpen = !this.codexOpen; this.ui.toggleCodex(this.codexOpen); }
-      if (input.keyPressed('KeyN')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
-      if (input.keyPressed('KeyQ')) this.cycleLockTarget();
-      if (input.keyPressed('KeyO')) this.ui.toggleSettingsPanel();
-      if (input.keyPressed('KeyR') && this.state === 'dead') this.respawn();
+      const KB = WK.KeyBinds;
+      if (input.keyPressed(KB.get('helpKey'))) this.ui.toggleHelp();
+      if (input.keyPressed(KB.get('minimapKey'))) { this.minimapOpen = !this.minimapOpen; this.ui.toggleMinimap(this.minimapOpen); }
+      if (input.keyPressed(KB.get('codexKey'))) { this.codexOpen = !this.codexOpen; this.ui.toggleCodex(this.codexOpen); }
+      if (input.keyPressed(KB.get('muteKey'))) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
+      if (input.keyPressed(KB.get('lockKey'))) this.cycleLockTarget();
+      if (input.keyPressed(KB.get('settingsKey'))) this.ui.toggleSettingsPanel();
+      if (input.keyPressed(KB.get('gourdKey')) && this.state === 'dead') this.respawn();
       if (input.keyPressed('Escape')) {
         if (this.state === 'playing') this.pause();
         else if (this.state === 'paused') this.resume();

@@ -145,6 +145,25 @@ window.WK = window.WK || {};
       d.codexPanel = codexPanel;
       d.codexList = codexPanel.querySelector('#codex-list');
 
+      // 自定义按键面板
+      const keysPanel = document.createElement('div');
+      keysPanel.id = 'keys-panel';
+      keysPanel.className = 'hidden';
+      keysPanel.innerHTML =
+        '<div class="cp-title">自定义按键 <span class="cp-sub">点击条目后按下新键</span></div>' +
+        '<div class="keys-list" id="keys-list"></div>' +
+        '<button class="cp-reset" id="keys-reset">恢复默认</button>' +
+        '<button class="cp-reset" id="keys-close" style="background:rgba(255,107,107,0.12);color:#ff9a9a;border-color:rgba(255,107,107,0.4);">关闭</button>';
+      document.body.appendChild(keysPanel);
+      d.keysPanel = keysPanel;
+      d.keysList = keysPanel.querySelector('#keys-list');
+      keysPanel.querySelector('#keys-reset').addEventListener('click', function () {
+        WK.KeyBinds.reset();
+        self.refreshKeysPanel();
+        self.toast('按键已恢复默认');
+      });
+      keysPanel.querySelector('#keys-close').addEventListener('click', function () { self.toggleKeysPanel(false); });
+
       const spellBar = document.createElement('div');
       spellBar.id = 'spell-bar';
       spellBar.innerHTML =
@@ -272,6 +291,7 @@ window.WK = window.WK || {};
         '<button class="set-btn" data-act="q-low" style="width:auto;padding:0 8px">低</button></span></div>' +
         '<button class="cheat-row set-toggle" data-act="bloomOn"><span class="cr-left"><span class="cr-label">泛光（Bloom）</span><span class="cr-desc">关闭可排查/消除画面光晕遮挡</span></span><span class="cheat-status on" id="set-bloom">开</span></button>' +
         '</div>' +
+        '<button class="cp-reset" id="set-keys" style="margin-top:6px;background:rgba(212,175,55,0.12);color:#ffd76a;border-color:#d4af37;">自定义按键</button>' +
         '<button class="cp-reset" id="set-reset">重置默认</button>' +
         '<div class="cp-note">固定视角开启时自动解除锁定（Q）；WASD 仍相对视角移动。</div>';
       document.body.appendChild(setPanel);
@@ -296,6 +316,7 @@ window.WK = window.WK || {};
         self.refreshSettingsPanel();
         self.toast('视角设置已重置');
       });
+      setPanel.querySelector('#set-keys').addEventListener('click', function () { self.toggleKeysPanel(true); });
       setPanel.querySelector('#set-close').addEventListener('click', function () { self.toggleSettingsPanel(false); });
       this.refreshSettingsPanel();
     }
@@ -423,6 +444,51 @@ window.WK = window.WK || {};
         list.appendChild(row);
       }
       this.dom.codexList.insertAdjacentHTML('afterbegin', '<div class="codex-hint">收集进度：' + Object.keys(this.game.codex).length + ' / ' + all.length + '</div>');
+    }
+
+    toggleKeysPanel(open) {
+      if (!this.dom) return;
+      const show = open !== undefined ? !!open : !this.dom.keysPanel.classList.contains('hidden');
+      this.dom.keysPanel.classList.toggle('hidden', !show);
+      if (show) this.refreshKeysPanel();
+    }
+
+    refreshKeysPanel() {
+      if (!this.dom) return;
+      const list = this.dom.keysList;
+      list.innerHTML = '';
+      const labels = {
+        lightKey: '轻击（键盘）', heavyKey: '重击（键盘）', rollKey: '闪避', jumpKey: '跳跃',
+        parryKey: '铜头铁臂', stanceKey: '切换棍式', lockKey: '锁定', freezeKey: '定身术',
+        cloneKey: '处决/分身', transformKey: '变身术', gourdKey: '酒葫芦', treasureSwitchKey: '切换法宝',
+        treasureUseKey: '使用法宝', codexKey: '妖怪图鉴', minimapKey: '小地图', muteKey: '静音',
+        helpKey: '帮助', settingsKey: '设置'
+      };
+      const self = this;
+      for (const key in labels) {
+        const row = document.createElement('button');
+        row.className = 'cheat-row key-row';
+        row.innerHTML = '<span class="cr-left"><span class="cr-label">' + labels[key] + '</span></span>' +
+          '<span class="cheat-status on key-val">' + String(WK.KeyBinds.get(key) || '').replace('Key', '').replace('Digit', '') + '</span>';
+        row.addEventListener('click', function () { self.startKeyCapture(key, row); });
+        list.appendChild(row);
+      }
+    }
+
+    startKeyCapture(action, row) {
+      if (!this.dom) return;
+      const self = this;
+      const val = row.querySelector('.key-val');
+      val.textContent = '按下新键...';
+      const onKey = function (e) {
+        const code = e.code || '';
+        if (!code || code === 'Escape') { self.refreshKeysPanel(); return; }
+        WK.KeyBinds.set(action, code);
+        self.refreshKeysPanel();
+        window.removeEventListener('keydown', onKey);
+        e.preventDefault();
+      };
+      window.addEventListener('keydown', onKey);
     }
 
     /* ---------- 每帧刷新 ---------- */

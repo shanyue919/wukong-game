@@ -21,11 +21,61 @@ window.WK = window.WK || {};
       this.camId = null;
       this.camLast = { x: 0, y: 0 };
       this.hintTimer = null;
+      this.editMode = false;
+      this.editDrag = null;
     }
 
     isTouchDevice() {
       if (!U.hasDOM()) return false;
       return ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+    }
+
+    loadLayout() {
+      try {
+        return JSON.parse(window.localStorage.getItem('wk-touch-layout') || '{}');
+      } catch (e) { return {}; }
+    }
+
+    saveLayout() {
+      const layout = {};
+      const btns = this.dom.layer.querySelectorAll('.tbtn');
+      for (const el of btns) {
+        const r = el.getBoundingClientRect();
+        layout[el.id] = { left: Math.round(r.left), top: Math.round(r.top) };
+      }
+      try { window.localStorage.setItem('wk-touch-layout', JSON.stringify(layout)); } catch (e) {}
+    }
+
+    applyLayout() {
+      const layout = this.loadLayout();
+      const btns = this.dom.layer.querySelectorAll('.tbtn');
+      for (const el of btns) {
+        const p = layout[el.id];
+        if (p) {
+          el.style.left = p.left + 'px';
+          el.style.top = p.top + 'px';
+          el.style.right = 'auto';
+          el.style.bottom = 'auto';
+        }
+      }
+    }
+
+    toggleLayout() {
+      this.editMode = !this.editMode;
+      this.dom.layer.classList.toggle('layout-edit', this.editMode);
+      const hint = this.dom.layer.querySelector('#touch-hint');
+      if (hint) hint.textContent = this.editMode ? '拖动按钮调整位置，再次点「排」完成' : '触屏模式：左侧拖动 = 移动 · 右侧拖动 = 视角';
+      if (!this.editMode) this.saveLayout();
+    }
+
+    startEditDrag(e, el) {
+      const t = e.changedTouches[0];
+      const r = el.getBoundingClientRect();
+      this.editDrag = { el, startLeft: r.left, startTop: r.top, tx: t.clientX, ty: t.clientY };
+    }
+
+    endEditDrag() {
+      this.editDrag = null;
     }
 
     init() {
@@ -45,6 +95,7 @@ window.WK = window.WK || {};
         '<button class="tbtn small" id="tb-pause">II</button>' +
         '<button class="tbtn small" id="tb-cheat">F1</button>' +
         '<button class="tbtn small" id="tb-set">&#9881;</button>' +
+        '<button class="tbtn small" id="tb-layout">排</button>' +
         '<button class="tbtn" id="tb-light">攻</button>' +
         '<button class="tbtn" id="tb-heavy">重</button>' +
         '<button class="tbtn" id="tb-roll">闪</button>' +
@@ -56,18 +107,35 @@ window.WK = window.WK || {};
         '<button class="tbtn" id="tb-spell2">分</button>' +
         '<button class="tbtn" id="tb-heal">酒</button>' +
         '<button class="tbtn small" id="tb-transform">变</button>' +
-        '<button class="tbtn small" id="tb-treasure">宝</button>' +
+        '<button class="tbtn small" id="tb-treasure">换</button>' +
+        '<button class="tbtn" id="tb-treasure-use">宝</button>' +
         '<div id="touch-hint">触屏模式：左侧拖动 = 移动 · 右侧拖动 = 视角</div>';
       document.body.appendChild(layer);
       this.dom = { layer, joyBase: layer.querySelector('#joy-base'), joyKnob: layer.querySelector('#joy-knob') };
+      this.applyLayout();
 
       // ---- 按钮（touchstart 按下 / touchend 松开，阻止冒泡到摇杆/视角层）----
       const bindBtn = (id, downFn, upFn) => {
         const el = layer.querySelector(id);
         const prevent = (e) => { e.preventDefault(); e.stopPropagation(); };
-        el.addEventListener('touchstart', (e) => { prevent(e); downFn(); }, { passive: false });
-        el.addEventListener('touchend', (e) => { prevent(e); if (upFn) upFn(); });
-        el.addEventListener('touchcancel', (e) => { prevent(e); if (upFn) upFn(); });
+        el.addEventListener('touchstart', (e) => {
+          prevent(e);
+          if (this.editMode && id !== '#tb-layout') {
+            this.startEditDrag(e, el);
+            return;
+          }
+          downFn();
+        }, { passive: false });
+        el.addEventListener('touchend', (e) => {
+          prevent(e);
+          if (this.editDrag && this.editDrag.el === el) { this.endEditDrag(); return; }
+          if (upFn) upFn();
+        });
+        el.addEventListener('touchcancel', (e) => {
+          prevent(e);
+          if (this.editDrag && this.editDrag.el === el) { this.endEditDrag(); return; }
+          if (upFn) upFn();
+        });
       };
       bindBtn('#tb-light', () => { game.autoLockMobile(); input.simulateButton(0, true); }, () => input.simulateButton(0, false));
       bindBtn('#tb-heavy', () => { game.autoLockMobile(); input.simulateButton(2, true); }, () => input.simulateButton(2, false));
@@ -87,6 +155,8 @@ window.WK = window.WK || {};
       bindBtn('#tb-set', () => game.ui.toggleSettingsPanel());
         bindBtn('#tb-transform', () => input.simulateKey('KeyV', true), () => input.simulateKey('KeyV', false));
         bindBtn('#tb-treasure', () => input.simulateKey('KeyY', true), () => input.simulateKey('KeyY', false));
+        bindBtn('#tb-treasure-use', () => input.simulateKey('KeyT', true), () => input.simulateKey('KeyT', false));
+        bindBtn('#tb-layout', () => this.toggleLayout(), null);
 
       // ---- 摇杆 + 视角（多点触控，按 identifier 跟踪）----
       layer.addEventListener('touchstart', (e) => {
@@ -109,6 +179,16 @@ window.WK = window.WK || {};
 
       layer.addEventListener('touchmove', (e) => {
         e.preventDefault();
+        if (this.editDrag) {
+          for (const t of e.changedTouches) {
+            const d = this.editDrag;
+            d.el.style.left = (d.startLeft + (t.clientX - d.tx)) + 'px';
+            d.el.style.top = (d.startTop + (t.clientY - d.ty)) + 'px';
+            d.el.style.right = 'auto';
+            d.el.style.bottom = 'auto';
+          }
+          return;
+        }
         for (const t of e.changedTouches) {
           if (t.identifier === this.joyId) {
             let dx = t.clientX - this.joyOrigin.x;
@@ -130,6 +210,7 @@ window.WK = window.WK || {};
 
       const endTouch = (e) => {
         e.preventDefault();
+        if (this.editDrag) this.editDrag = null;
         for (const t of e.changedTouches) {
           if (t.identifier === this.joyId) {
             this.joyId = null;

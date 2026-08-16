@@ -423,7 +423,7 @@ window.WK = window.WK || {};
       }
       let vy = 0;
       if (this.isFlying) {
-        if (input.key('Space')) vy += 1;
+        if (input.key(WK.KeyBinds.get('jumpKey'))) vy += 1;
         if (input.key('ControlLeft') || input.key('ControlRight')) vy -= 1;
       }
       if (fx === 0 && fz === 0 && vy === 0) return new THREE.Vector3();
@@ -444,19 +444,20 @@ window.WK = window.WK || {};
     handleInput(dt, wish) {
       const C = WK.CFG.player;
       const input = WK.input;
-      if (input.keyPressed(C.stanceKey)) this.switchStance();
-      if (input.keyPressed('Space') && !this.isFlying) this.tryJump();
-      if (input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) this.tryRoll(wish);
-      if (input.keyPressed(C.parry.key)) this.tryParry();
-      if (input.keyPressed(C.gourd.key)) this.tryDrinkGourd();
-      if (input.keyPressed(WK.CFG.spells.transform.key)) this.tryTransform();
-      if (input.keyPressed(WK.CFG.treasures.key)) this.switchTreasure();
-      if (input.keyPressed(WK.CFG.treasures.useKey)) this.useTreasure();
-      if (input.keyPressed(WK.CFG.player.execute.key) && this.game.combat.tryExecute(this)) {
-        input.consumePressed(WK.CFG.player.execute.key);
+      const KB = WK.KeyBinds;
+      if (input.keyPressed(KB.get('stanceKey'))) this.switchStance();
+      if (input.keyPressed(KB.get('jumpKey')) && !this.isFlying) this.tryJump();
+      if (input.keyPressed(KB.get('rollKey')) || input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) this.tryRoll(wish);
+      if (input.keyPressed(KB.get('parryKey'))) this.tryParry();
+      if (input.keyPressed(KB.get('gourdKey'))) this.tryDrinkGourd();
+      if (input.keyPressed(KB.get('transformKey'))) this.tryTransform();
+      if (input.keyPressed(KB.get('treasureSwitchKey'))) this.switchTreasure();
+      if (input.keyPressed(KB.get('treasureUseKey'))) this.useTreasure();
+      if (input.keyPressed(KB.get('cloneKey')) && this.game.combat.tryExecute(this)) {
+        input.consumePressed(KB.get('cloneKey'));
       }
-      if (input.btnPressed(0) || input.keyPressed('KeyJ')) this.tryLight();
-      if (input.btnPressed(2) || input.keyPressed('KeyK')) this.tryHeavy();
+      if (input.btnPressed(0) || input.keyPressed(KB.get('lightKey'))) this.tryLight();
+      if (input.btnPressed(2) || input.keyPressed(KB.get('heavyKey'))) this.tryHeavy();
     }
 
     tryJump() {
@@ -701,9 +702,10 @@ window.WK = window.WK || {};
       const S = C.stances.smash;
       const input = WK.input;
       if (this.hurtT > 0) { this.state = 'idle'; this.chargeT = 0; this.applyPhysics(dt, wish, C.walkSpeed); return; }
-      if (input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) { this.tryRoll(wish); return; }
-      if (input.keyPressed(C.parry.key)) { this.tryParry(); return; }
-      const held = input.btn(2) || input.key('KeyK');
+      const KB = WK.KeyBinds;
+      if (input.keyPressed(KB.get('rollKey')) || input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) { this.tryRoll(wish); return; }
+      if (input.keyPressed(KB.get('parryKey'))) { this.tryParry(); return; }
+      const held = input.btn(2) || input.key(KB.get('heavyKey'));
       if (held && this.game.state === 'playing' && !this.dead) {
         const prev = this.chargeT;
         this.chargeT = Math.min(S.maxCharge, this.chargeT + dt);
