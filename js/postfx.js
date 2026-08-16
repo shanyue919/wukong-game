@@ -14,7 +14,7 @@ window.WK = window.WK || {};
     'uniform sampler2D tInput; uniform float threshold; varying vec2 vUv;' +
     'void main(){ vec3 c = texture2D(tInput, vUv).rgb;' +
     ' float l = max(c.r, max(c.g, c.b));' +
-    ' float k = smoothstep(threshold, threshold + 0.4, l);' +
+    ' float k = smoothstep(threshold, threshold + 0.6, l);' +
     ' gl_FragColor = vec4(c * k, 1.0); }';
 
   const BLUR_FRAG =
@@ -36,7 +36,7 @@ window.WK = window.WK || {};
     'void main(){ vec3 c = texture2D(tScene, vUv).rgb;' +
     ' c += texture2D(tBloom, vUv).rgb * bloomStrength;' +
     ' c = aces(c * exposure);' +
-    ' c = pow(c, vec3(1.0 / 2.2));' +
+    // 与无泛光路径保持一致：不在此处做 sRGB 伽马（旧画面即 ACES 直出）
     ' gl_FragColor = vec4(c, 1.0); }';
 
   class Bloom {

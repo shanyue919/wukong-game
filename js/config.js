@@ -121,6 +121,7 @@ window.WK = window.WK || {};
       medium: { pixelRatio: 1,   antialias: true,  shadow: true,  shadowSize: 1024, bloom: true,  bloomStrength: 0.25, particles: 0.6,  grass: 200, pebbles: 80 },
       low:    { pixelRatio: 0.7, antialias: false, shadow: false, shadowSize: 512,  bloom: false, bloomStrength: 0,    particles: 0.35, grass: 80,  pebbles: 30 }
     },
-    bloomCfg: { threshold: 0.92, exposure: 1.12 }
+    // 泛光阈值按线性 HDR 空间设定：普通受光面约 0.8~1.3，只有发光体（火把/水晶/光效）超过 1.4
+    bloomCfg: { threshold: 1.4, exposure: 1.12 }
   };
 })();
