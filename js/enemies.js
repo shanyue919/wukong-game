@@ -103,6 +103,10 @@ window.WK = window.WK || {};
     /* ---------- 冰封 ---------- */
     freeze(duration) {
       this.frozenT = duration;
+      // 定身瞬间清零速度：突进/击退中的敌人立即静止，不再滑行
+      this.vel.set(0, 0, 0);
+      this.knockVel.set(0, 0, 0);
+      this.lungeT = 0;
       if (this.state === 'windup') { this.state = 'chase'; this.windupT = 0; this.atkCd = Math.max(this.atkCd, 0.8); }
       this.setFrozenTint(true);
       this.game.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.2, this.pos.z), new THREE.Color(0.6, 0.9, 1), 14, 3, 0.8, 1, 2);
@@ -141,10 +145,12 @@ window.WK = window.WK || {};
       // 攻击冷却递减（此前缺失导致敌人只能攻击一次 —— 重要修复）
       this.atkCd = Math.max(0, this.atkCd - dt);
 
-      // 冰封：完全静止
+      // 冰封：完全静止（每帧保持速度清零，杜绝滑行）
       if (this.frozenT > 0) {
         this.frozenT -= dt;
         if (this.frozenT <= 0) this.setFrozenTint(false);
+        this.vel.set(0, 0, 0);
+        this.knockVel.set(0, 0, 0);
         this.integrate(dt, new THREE.Vector3(), 0);
         this.updateModel(dt, 0);
         return;
@@ -284,17 +290,19 @@ window.WK = window.WK || {};
         this.vel.multiplyScalar(Math.max(0, 1 - this.velFriction * dt));
         this.velFriction = 0;
       }
-      // 与其他敌人分离
+      // 与其他敌人分离（冰封时完全静止，不做推挤）
       const sep = new THREE.Vector3();
-      for (const o of this.game.enemies) {
-        if (o === this || o.dead) continue;
-        const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
-        const d2 = dx * dx + dz * dz;
-        const min = (this.radius + o.radius) * 0.9;
-        if (d2 < min * min && d2 > 0.0001) {
-          const d = Math.sqrt(d2);
-          sep.x += dx / d * (min - d);
-          sep.z += dz / d * (min - d);
+      if (this.frozenT <= 0) {
+        for (const o of this.game.enemies) {
+          if (o === this || o.dead) continue;
+          const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
+          const d2 = dx * dx + dz * dz;
+          const min = (this.radius + o.radius) * 0.9;
+          if (d2 < min * min && d2 > 0.0001) {
+            const d = Math.sqrt(d2);
+            sep.x += dx / d * (min - d);
+            sep.z += dz / d * (min - d);
+          }
         }
       }
       this.pos.x += (this.vel.x + this.knockVel.x + sep.x * 4) * dt;

@@ -89,7 +89,8 @@ window.WK = window.WK || {};
       this.spells = new WK.Spells(this);
       this.ui = new WK.UI(this);
       this.enemies = [];
-      this.spawnEnemies();
+      const qMid = this.queryParams();
+      if (!qMid.noenemies) this.spawnEnemies(); // ?noenemies=1 跳过敌人生成（截图/基准 A/B 对比用）
 
       if (!this.headless) {
         this.ui.init();
@@ -584,6 +585,9 @@ window.WK = window.WK || {};
   WK.boot = function () {
     if (!U.hasDOM()) return;
     try {
+      // 确定性种子：?seed=N 使程序化世界完全可复现（截图 A/B 对比用）
+      const sm = /[?&]seed=(\d+)/.exec(window.location.search);
+      if (sm) Math.random = WK.util.seededRandom(parseInt(sm[1], 10) || 1);
       window.WK.game = new WK.Game();
     } catch (e) {
       console.error(e);

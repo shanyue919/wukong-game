@@ -355,18 +355,23 @@ window.WK = window.WK || {};
           horizonColor: { value: new THREE.Color(0xa9c6d8) }
         },
         vertexShader: 'varying vec3 vWorld; void main(){ vWorld=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: 'uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vWorld; void main(){ vec3 d=normalize(vWorld); float h=clamp(d.y,0.0,1.0); vec3 col=mix(horizonColor,topColor,pow(h,0.55)); float warm=pow(max(0.0,1.0-abs(d.y-0.1)*7.0),2.0); col+=vec3(0.32,0.16,0.04)*warm; gl_FragColor=vec4(col,1.0); }'
+        fragmentShader: 'uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vWorld;' +
+          'vec3 aces2(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }' +
+          'void main(){ vec3 d=normalize(vWorld); float h=clamp(d.y,0.0,1.0);' +
+          ' vec3 col=mix(horizonColor,topColor,pow(h,0.55));' +
+          ' float warm=pow(max(0.0,1.0-abs(d.y-0.1)*7.0),2.0); col+=vec3(0.32,0.16,0.04)*warm;' +
+          ' gl_FragColor=vec4(aces2(col*1.12),1.0); }'
       });
       const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 24, 12), skyMat);
       dome.renderOrder = -10;
       this.scene.add(dome);
       this.sky = dome;
-      // 太阳光晕（与主方向光同向；控制亮度避免 Bloom 过曝成环状光斑）
+      // 太阳光晕（与主方向光同向；亮度压在泛光阈值以下，避免整片灰色光雾）
       if (U.hasDOM()) {
-        const tex = U.radialTexture(128, 'rgba(255,240,200,0.55)', 'rgba(255,220,160,0)');
+        const tex = U.radialTexture(128, 'rgba(255,240,200,0.30)', 'rgba(255,220,160,0)');
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
         glow.position.set(320, 260, 240);
-        glow.scale.set(110, 110, 1);
+        glow.scale.set(90, 90, 1);
         glow.renderOrder = -9;
         this.scene.add(glow);
         this.sunGlow = glow;

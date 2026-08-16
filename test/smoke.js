@@ -183,6 +183,14 @@ check(game.spells.cast('freeze') === true, '定身术施放成功');
 check(wolfF.frozenT > 0, '定身术：狼妖被冰封');
 tick(Math.round(4.5 / DT));
 check(wolfF.frozenT <= 0, '定身术：4 秒后解冻');
+// 定身滑行回归：给狼一个突进/击退速度再冻结，位置必须纹丝不动
+wolfF.vel.set(8, 0, 8);
+wolfF.knockVel.set(3, 0, 3);
+const fpx = wolfF.pos.x, fpz = wolfF.pos.z;
+wolfF.freeze(2);
+tick(30);
+check(Math.hypot(wolfF.pos.x - fpx, wolfF.pos.z - fpz) < 0.01, '定身瞬间清零速度（突进中定住不再滑行）');
+wolfF.frozenT = 0;
 game.cheats.set('infiniteMana', false, { quiet: true });
 P.mp = 0;
 check(game.spells.cast('freeze') === false, '法力不足时定身术施放失败');
