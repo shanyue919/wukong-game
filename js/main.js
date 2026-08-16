@@ -456,6 +456,12 @@ window.WK = window.WK || {};
             el.id = 'bench-result';
             el.textContent = txt;
             document.body.appendChild(el);
+            // 基准数据信标：发往本地服务器（Image 信标无 CORS 限制，服务器记录到日志）
+            try {
+              const img = new Image();
+              img.src = 'http://127.0.0.1:8080/__bench?fps=' + fps.toFixed(1) +
+                '&draw=' + info.calls + '&tri=' + Math.round(info.triangles / 1000) + '&q=' + self.qualityTier;
+            } catch (e2) {}
           }
         }
       };

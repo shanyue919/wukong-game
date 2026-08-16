@@ -25,6 +25,13 @@ const MIME = {
 };
 
 const server = http.createServer(function (req, res) {
+  // 基准数据信标：/__bench?fps=..&draw=..&tri=..&q=.. 记录到 stdout（后台任务日志可读）
+  if ((req.url || '').indexOf('/__bench') === 0) {
+    console.log('[bench] ' + req.url);
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*' });
+    res.end();
+    return;
+  }
   let urlPath = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
   if (urlPath === '/') urlPath = '/index.html';
   const filePath = path.normalize(path.join(ROOT, urlPath));
