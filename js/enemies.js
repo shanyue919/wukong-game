@@ -784,7 +784,7 @@ window.WK = window.WK || {};
         this.game.combat.spawnRing(new THREE.Vector3(this.pos.x, this.pos.y + 0.2, this.pos.z), C.aoe, 0xcc88ff);
         this.game.world.dust.burst(new THREE.Vector3(this.pos.x, this.pos.y + 0.4, this.pos.z), new THREE.Color(0.35, 0.25, 0.3), 30, 6, 1.1, 3, 8);
         this.game.combat.addShake(0.8);
-        if (nowDist < C.aoe + this.radius && !this.world.rayBlocked(this.pos.x, this.pos.y + 1, this.pos.z, player.pos.x, player.pos.y + 1, player.pos.z, 0.5)) {
+        if (nowDist < C.aoe + this.radius) {
           this.game.combat.enemyHitPlayer(this, dmg, null, { ground: true });
         }
         return;

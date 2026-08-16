@@ -53,6 +53,7 @@ console.log('=== 悟空·行者 无头冒烟测试 ===\n');
 const game = WK.createHeadlessGame();
 const DT = 1 / 60;
 game.startGame(false);
+game.world.colliders = []; // 测试环境去掉随机树木/岩石碰撞，保证战斗判定稳定
 
 function tick(n, cb) {
   for (let i = 0; i < n; i++) {
@@ -63,7 +64,6 @@ function tick(n, cb) {
 const P = game.player;
 const wolf0 = game.enemies.find(e => e.type === 'wolf');
 const golem = game.enemies.find(e => e.type === 'golem');
-const boss = game.enemies.find(e => e.type === 'boss');
 
 // 测试隔离工具：清空场上干扰敌人 / 关闭全部作弊
 function clearEnemies() {
@@ -75,7 +75,7 @@ function cheatsOff() {
 
 check(game.world.terrain !== undefined, '场景地形已生成');
 check(P.root instanceof THREE.Object3D, '悟空模型已创建并加入场景');
-check(game.enemies.length === 7, '敌人已生成（4 狼妖 + 2 石卫 + 1 黑风大王）');
+check(game.enemies.length === 5, '敌人已生成（花果山：4 狼妖 + 1 石卫）');
 check(game.cheats.defs.every(d => !d.on), '作弊功能默认全部关闭');
 check(game.state === 'playing', 'startGame 后状态为 playing');
 
@@ -95,6 +95,7 @@ check(Math.abs(gameLow.world.dust.scale - WK.CFG.quality.low.particles) < 0.001,
 check(gameLow.world.sun.castShadow === false, '低画质关闭阴影');
 
 // ---------- Boss：黑风大王 ----------
+const boss = game.debugSpawnEnemy('boss', P.pos.x, P.pos.z + 2);
 check(!!boss && boss.isBoss === true, '黑风大王 Boss 已生成');
 check(game.boss === boss, 'game.boss 指向 Boss');
 check(boss.phase === 1, 'Boss 初始阶段为 1');
@@ -152,7 +153,10 @@ check(P.pos.y > yg + 0.5, '跳跃离地超过 0.5 米');
 // ---------- 战斗：轻击命中 ----------
 wolf0.dead = false; wolf0.hp = wolf0.maxHp; wolf0.frozenT = 0;
 wolf0.pos.set(P.pos.x, P.pos.y, P.pos.z + 2);
+wolf0.vel.set(0, 0, 0); wolf0.knockVel.set(0, 0, 0);
+wolf0.aggroMemory = 0; wolf0.state = 'patrol'; wolf0.atkCd = 999; wolf0.freeze(5);
 wolf0.root.position.copy(wolf0.pos);
+game.cameraYaw = 0; P.yaw = 0;
 const hpBefore = wolf0.hp;
 WK.input.simulateButton(0, true);
 tick(15);
@@ -164,6 +168,8 @@ check(wolf0.hp < hpBefore, '金箍棒轻击命中狼妖 (' + hpBefore + ' → ' 
 game.cheats.set('oneHit', true, { quiet: true });
 wolf0.dead = false; wolf0.hp = wolf0.maxHp;
 wolf0.pos.set(P.pos.x, P.pos.y, P.pos.z + 2);
+wolf0.vel.set(0, 0, 0); wolf0.knockVel.set(0, 0, 0);
+wolf0.aggroMemory = 0; wolf0.state = 'patrol'; wolf0.atkCd = 999; wolf0.freeze(5);
 const killsBefore = game.combat.kills;
 WK.input.simulateButton(0, true);
 tick(15);

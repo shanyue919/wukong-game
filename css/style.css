@@ -375,3 +375,17 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
 
 #tb-transform { width: 54px; height: 54px; font-size: 15px; right: 266px; top: 62px; }
 #tb-treasure { width: 54px; height: 54px; font-size: 15px; right: 334px; top: 62px; }
+
+/* ---------- 大地图区域 / 小地图 ---------- */
+#region-name {
+  position: fixed; left: 50%; top: 8px; transform: translateX(-50%);
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif;
+  font-size: 22px; color: #ffe9b0; letter-spacing: 6px; text-shadow: 0 0 12px rgba(0,0,0,0.8);
+  pointer-events: none; z-index: 11;
+}
+#minimap {
+  position: fixed; right: 18px; bottom: 18px; width: 240px; height: 240px;
+  background: rgba(8,10,16,0.82); border: 1px solid #d4af37; border-radius: 8px;
+  pointer-events: none; z-index: 25; overflow: hidden;
+}
+#minimap canvas { display: block; }

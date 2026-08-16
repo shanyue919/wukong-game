@@ -172,7 +172,7 @@ window.WK = window.WK || {};
       this.staffMat = parts.staffM;
       this.tail = parts.tail;
 
-      this.spawnPoint = new THREE.Vector3(0, this.world.heightAt(0, 10) + 0.05, 10);
+      this.spawnPoint = new THREE.Vector3(-150, this.world.heightAt(-150, -150) + 0.05, -150);
       this.pos = this.spawnPoint.clone();
       this.vel = new THREE.Vector3();
       this.yaw = -Math.PI / 2;   // 面向 -x（洞府方向）

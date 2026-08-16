@@ -9,23 +9,42 @@ window.WK = window.WK || {};
   'use strict';
   WK.CFG = {
     world: {
-      size: 200,            // 地形边长（米）
-      seg: 100,             // 地形网格细分
-      bounds: 92,           // 可活动边界（|x|、|z| 上限）
-      arenaR: 26,           // 中央演武场压平半径（圆心 (0, 4)）
-      cavePos: { x: -68, z: -6 },   // 洞府位置
-      caveR: 17,            // 洞府前平地半径
-      caveFloorH: 1.1,      // 洞府地面高度
-      pondPos: { x: 42, z: -14 },   // 水潭位置
-      pondR: 11,            // 水潭半径
-      waterY: 0.55,         // 水面高度
-      fogColor: 0xa9c6d8,
-      fogNear: 45,
-      fogFar: 175,
-      treeCount: 70,        // 树木数量（实例化渲染）
-      rockCount: 34,        // 散落岩石数量
-      bambooCount: 26       // 竹林数量
-    },
+        size: 600,            // 总地图边长（米）
+        seg: 120,             // 地形网格细分（600/120=5m 一格，兼顾性能）
+        bounds: 290,          // 可活动边界
+        arenaR: 26,
+        cavePos: { x: -150, z: -150 },
+        caveR: 17,
+        caveFloorH: 0.8,
+        pondPos: { x: -120, z: -190 },
+        pondR: 15,
+        waterY: 0.5,
+        fogColor: 0x9fb6c8,
+        fogNear: 60,
+        fogFar: 320,
+        treeCount: 160,       // 树木数量（实例化渲染）
+        rockCount: 80,        // 散落岩石数量
+        bambooCount: 80,      // 竹林数量
+        // 四区域：象限划分，每块约 300×300
+        regions: {
+          huaguo:    { name: '花果山', cx: -150, cz: -150, color: 0x4a8a3a, start: true, unlock: null },
+          pansidong: { name: '盘丝洞', cx: 150,  cz: -150, color: 0x6a3a6a, unlock: null },
+          huoyan:    { name: '火焰山', cx: -150, cz: 150,  color: 0xb34a2a, unlock: 'pansidong' },
+          shuilian:  { name: '水帘洞·天庭入口', cx: 150, cz: 150, color: 0x3a6a9a, unlock: 'huoyan' }
+        },
+        portals: [
+          { from: 'huaguo',    to: 'pansidong', x: 0,  z: -150, targetX: 40,  targetZ: -150 },
+          { from: 'pansidong', to: 'huaguo',    x: 0,  z: -150, targetX: -40, targetZ: -150 },
+          { from: 'huaguo',    to: 'huoyan',    x: -150, z: 0, targetX: -150, targetZ: 40 },
+          { from: 'huoyan',    to: 'huaguo',    x: -150, z: 0, targetX: -150, targetZ: -40 },
+          { from: 'pansidong', to: 'shuilian',  x: 150, z: 0, targetX: 150, targetZ: 40 },
+          { from: 'shuilian',  to: 'pansidong', x: 150, z: 0, targetX: 150, targetZ: -40 },
+          { from: 'huoyan',    to: 'shuilian',  x: 0,  z: 150, targetX: 40,  targetZ: 150 },
+          { from: 'shuilian',  to: 'huoyan',    x: 0,  z: 150, targetX: -40, targetZ: 150 }
+        ],
+        chestsPerRegion: 3,
+        beadCount: 10
+      },
     player: {
       hp: 100, mp: 100, mpRegen: 5,
       killHeal: 10,          // 每击杀一名敌人回复的生命

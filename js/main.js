@@ -90,6 +90,13 @@ window.WK = window.WK || {};
       this.ui = new WK.UI(this);
       this.enemies = [];
       this.boss = null;
+      this.currentRegion = 'huaguo';
+      this.flags = { pansidongCleared: false, huoyanCleared: false };
+      this.beadsCollected = 0;
+      this.chestsOpened = 0;
+      this.minimapOpen = false;
+      this.regionChangeCd = 0;
+      this.shrineCd = 0;
       const qMid = this.queryParams();
       if (!qMid.noenemies) this.spawnEnemies(); // ?noenemies=1 跳过敌人生成（截图/基准 A/B 对比用）
 
@@ -189,31 +196,57 @@ window.WK = window.WK || {};
       if (this.ui && this.ui.dom) this.ui.toast('画质：' + ({ high: '高', medium: '中', low: '低' }[t]) + '（草/碎石数量下次进入生效）');
     }
 
-    /* ---------- 敌人出生 ---------- */
+    /* ---------- 敌人出生（按区域刷新） ---------- */
     spawnEnemies() {
+      this.spawnRegionEnemies(this.currentRegion);
+    }
+
+    spawnRegionEnemies(region) {
       const w = this.world;
-      const ring = (ang, r) => ({ x: Math.sin(ang) * r, z: 4 + Math.cos(ang) * r });
-      const wp = (pts) => pts.map((p) => ({ x: p.x, y: w.heightAt(p.x, p.z), z: p.z }));
-      // 四只狼妖围绕演武场
-      for (let i = 0; i < 4; i++) {
-        const a = i / 4 * Math.PI * 2 + 0.4;
-        const s = ring(a, 15);
-        const wps = wp([ring(a + 0.35, 19), ring(a - 0.3, 11.5), ring(a + 0.55, 21)]);
-        this.enemies.push(new WK.WolfEnemy(this, new THREE.Vector3(s.x, w.heightAt(s.x, s.z), s.z), wps));
+      // 释放旧区域敌人
+      for (const e of this.enemies) {
+        if (e.root) this.scene.remove(e.root);
       }
-      // 洞府石卫
-      const cv = WK.CFG.world.cavePos;
-      const g1wps = wp([{ x: cv.x - 3, z: cv.z - 3.5 }, { x: cv.x - 0.5, z: cv.z + 3 }, { x: cv.x + 2.5, z: cv.z }]);
-      this.enemies.push(new WK.GolemEnemy(this, new THREE.Vector3(cv.x - 1, w.heightAt(cv.x - 1, cv.z), cv.z), g1wps));
-      // 东山石卫
-      const g2 = { x: 30, z: 34 };
-      const g2wps = wp([{ x: 24, z: 42 }, { x: 38, z: 30 }, { x: 34, z: 22 }]);
-      this.enemies.push(new WK.GolemEnemy(this, new THREE.Vector3(g2.x, w.heightAt(g2.x, g2.z), g2.z), g2wps));
-      // 黑风大王（Boss）：中央演武场北侧
-      const bp = { x: 0, z: -9 };
-      const boss = new WK.BossEnemy(this, new THREE.Vector3(bp.x, w.heightAt(bp.x, bp.z), bp.z), []);
-      this.enemies.push(boss);
-      this.boss = boss;
+      this.enemies = [];
+      this.boss = null;
+
+      const R = WK.CFG.world.regions;
+      const cx = R[region].cx, cz = R[region].cz;
+      const defs = {
+        huaguo: [
+          { type: 'wolf', count: 4, radius: 80 },
+          { type: 'golem', count: 1, radius: 60 }
+        ],
+        pansidong: [
+          { type: 'wolf', count: 3, radius: 80 },
+          { type: 'golem', count: 1, radius: 60 }
+        ],
+        huoyan: [
+          { type: 'golem', count: 2, radius: 60 },
+          { type: 'wolf', count: 2, radius: 70 }
+        ],
+        shuilian: [
+          { type: 'boss', count: 1, radius: 30 }
+        ]
+      };
+      for (const def of (defs[region] || [])) {
+        for (let i = 0; i < def.count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = U.rand(def.radius * 0.3, def.radius);
+          const x = cx + Math.sin(a) * r;
+          const z = cz + Math.cos(a) * r;
+          if (Math.abs(x) > WK.CFG.world.bounds - 10 || Math.abs(z) > WK.CFG.world.bounds - 10) continue;
+          const pos = new THREE.Vector3(x, w.heightAt(x, z), z);
+          if (def.type === 'wolf') this.enemies.push(new WK.WolfEnemy(this, pos, []));
+          else if (def.type === 'golem') this.enemies.push(new WK.GolemEnemy(this, pos, []));
+          else if (def.type === 'boss') {
+            const boss = new WK.BossEnemy(this, pos, []);
+            this.enemies.push(boss);
+            this.boss = boss;
+          }
+        }
+      }
+      if (this.world) this.world.setActiveRegion(region);
     }
 
     /* ---------- 状态切换 ---------- */
@@ -304,7 +337,8 @@ window.WK = window.WK || {};
       if (input.keyPressed('F1')) this.cheats.togglePanel();
       if (input.keyPressed('F3')) { this.fpsMeterOn = !this.fpsMeterOn; this.ui.toast('帧率显示：' + (this.fpsMeterOn ? '开' : '关')); }
       if (input.keyPressed('KeyH')) this.ui.toggleHelp();
-      if (input.keyPressed('KeyM')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
+      if (input.keyPressed('KeyM')) { this.minimapOpen = !this.minimapOpen; this.ui.toggleMinimap(this.minimapOpen); }
+      if (input.keyPressed('KeyN')) { const m = WK.audio.toggleMute(); this.ui.toast(m ? '已静音' : '已取消静音'); }
       if (input.keyPressed('KeyQ')) this.cycleLockTarget();
       if (input.keyPressed('KeyO')) this.ui.toggleSettingsPanel();
       if (input.keyPressed('KeyR') && this.state === 'dead') this.respawn();
@@ -387,6 +421,83 @@ window.WK = window.WK || {};
       this.combat.addShake(0.2);
     }
 
+    /* ---------- 区域传送 / 存档点 / 宝箱 / 佛珠 ---------- */
+    regionUnlocked(to) {
+      const need = WK.CFG.world.regions[to] && WK.CFG.world.regions[to].unlock;
+      if (!need) return true;
+      if (need === 'pansidong') return this.flags.pansidongCleared;
+      if (need === 'huoyan') return this.flags.huoyanCleared;
+      return true;
+    }
+
+    changeRegion(portal) {
+      this.currentRegion = portal.to;
+      this.player.pos.set(portal.targetX, this.world.heightAt(portal.targetX, portal.targetZ), portal.targetZ);
+      this.player.vel.set(0, 0, 0);
+      this.player.root.position.copy(this.player.pos);
+      this.spawnRegionEnemies(this.currentRegion);
+      this.world.setActiveRegion(this.currentRegion);
+      this.ui.toast('进入：' + WK.CFG.world.regions[this.currentRegion].name);
+      this.regionChangeCd = 1;
+    }
+
+    updateRegionInteractions(dt) {
+      this.regionChangeCd = Math.max(0, this.regionChangeCd - dt);
+      this.shrineCd = Math.max(0, this.shrineCd - dt);
+      const p = this.player;
+      // 传送门
+      for (const pt of this.world.portals) {
+        if (pt.from !== this.currentRegion) continue;
+        const d = Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z);
+        if (d < 3.5 && this.regionChangeCd <= 0) {
+          if (!this.regionUnlocked(pt.to)) {
+            const need = WK.CFG.world.regions[pt.to].unlock;
+            const task = need === 'pansidong' ? '击败盘丝洞精英' : '击败火焰山 Boss';
+            this.ui.toast('封印：需先' + task);
+          } else {
+            this.changeRegion(pt);
+            return;
+          }
+        }
+      }
+      // 存档点：自动存档 + 回满酒葫芦
+      for (const s of this.world.shrines) {
+        if (s.region !== this.currentRegion) continue;
+        const d = Math.hypot(p.pos.x - s.x, p.pos.z - s.z);
+        if (d < 3 && this.shrineCd <= 0) {
+          this.shrineCd = 2;
+          p.gourdCharges = WK.CFG.player.gourd.maxCharges;
+          this.ui.toast('土地庙：已存档，酒葫芦补满');
+          WK.audio.play('gourd');
+        }
+      }
+      // 隐藏宝箱
+      for (const c of this.world.chests) {
+        if (c.region !== this.currentRegion || c.opened) continue;
+        const d = Math.hypot(p.pos.x - c.x, p.pos.z - c.z);
+        if (d < 2.5) {
+          c.opened = true;
+          c.mesh.visible = false;
+          this.chestsOpened++;
+          p.heal(20);
+          this.ui.toast('打开宝箱！生命 +20');
+          WK.audio.play('gourd');
+        }
+      }
+      // 佛珠
+      for (const b of this.world.beads) {
+        if (b.taken) continue;
+        const d = Math.hypot(p.pos.x - b.x, p.pos.z - b.z);
+        if (d < 1.5) {
+          b.taken = true;
+          b.mesh.visible = false;
+          this.beadsCollected++;
+          this.ui.toast('获得佛珠（' + this.beadsCollected + '/' + WK.CFG.world.beadCount + '）');
+          WK.audio.play('perfect');
+        }
+      }
+    }
+
     /* ---------- 主更新 ---------- */
     update(dt) {
       this.time += dt;
@@ -415,6 +526,7 @@ window.WK = window.WK || {};
       this.handleGlobalKeys();
       this.updateLock(dt);
       this.player.update(gdt);
+      this.updateRegionInteractions(dt);
       this.spells.update(gdt);
       for (const e of this.enemies) e.update(gdt);
       for (const pr of this.projectiles) pr.update(gdt);

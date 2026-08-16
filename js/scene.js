@@ -21,6 +21,12 @@ window.WK = window.WK || {};
       this.brazierFlame = null;
       this.brazierLight = null;
       this.caveLight = null;
+      this.portals = [];
+      this.shrines = [];
+      this.chests = [];
+      this.beads = [];
+      this.regionProps = {};
+      this.activeRegion = null;
 
       this.buildLights();
       this.buildTerrain();
@@ -31,6 +37,7 @@ window.WK = window.WK || {};
       this.buildCave();
       this.buildPond();
       this.buildRuins();
+      this.buildRegionFeatures();
       this.buildAtmosphere();
       this.buildSky();
 
@@ -68,21 +75,28 @@ window.WK = window.WK || {};
       this.scene.add(amb);
     }
 
+    /* ---------- 区域判定 ---------- */
+    regionAt(x, z) {
+      const R = WK.CFG.world.regions;
+      if (x < 0 && z < 0) return 'huaguo';
+      if (x >= 0 && z < 0) return 'pansidong';
+      if (x < 0 && z >= 0) return 'huoyan';
+      return 'shuilian';
+    }
+
     /* ---------- 地形高度（物理与网格共用同一函数）---------- */
     heightAt(x, z) {
       const C = WK.CFG.world;
-      let h = U.fbm(x * 0.016, z * 0.016, 4) * 10 - 3.2;
-      h += (1 - Math.abs(U.noise(x * 0.008 + 40, z * 0.008 - 20) * 2 - 1)) * 7; // 山脊
-      const dc = Math.sqrt(x * x + z * z);
-      h += U.smoothstep(60, 92, dc) * 26;                                   // 外围群山
-      const da = Math.sqrt(x * x + (z - 4) * (z - 4));
-      h = U.lerp(h, 0.5, U.smoothstep(C.arenaR, C.arenaR * 0.55, da));      // 中央演武场
-      const cv = C.cavePos;
-      const dcv = Math.sqrt((x - cv.x) * (x - cv.x) + (z - cv.z) * (z - cv.z));
-      h = U.lerp(h, C.caveFloorH, U.smoothstep(C.caveR + 6, C.caveR * 0.62, dcv)); // 洞府平地
-      const pv = C.pondPos;
-      const dp = Math.sqrt((x - pv.x) * (x - pv.x) + (z - pv.z) * (z - pv.z));
-      h = U.lerp(h, C.waterY - 0.9, U.smoothstep(C.pondR + 3, C.pondR * 0.5, dp)); // 水潭盆地
+      // 使用连续全局地形，避免区域边界高度跳变（小地图/战斗判定更稳定）
+      let h = U.fbm(x * 0.012, z * 0.012, 4) * 12 - 4;
+      h += Math.abs(U.noise(x * 0.006 + 10, z * 0.006 + 20)) * 6;
+      // 花果山水潭（平滑凹陷）
+      const dp = Math.sqrt((x - C.pondPos.x) * (x - C.pondPos.x) + (z - C.pondPos.z) * (z - C.pondPos.z));
+      h = U.lerp(h, C.waterY - 0.6, U.smoothstep(C.pondR + 5, C.pondR * 0.7, dp));
+      // 地图边缘结界/悬崖
+      const lim = C.bounds - 6;
+      const over = Math.max(Math.abs(x) - lim, Math.abs(z) - lim, 0);
+      h += over * 4;
       return h;
     }
 
@@ -107,20 +121,29 @@ window.WK = window.WK || {};
           Math.abs(this.heightAt(x + 1.6, z) - this.heightAt(x - 1.6, z)) / 3.2,
           Math.abs(this.heightAt(x, z + 1.6) - this.heightAt(x, z - 1.6)) / 3.2
         );
-        let c = U.lerp(grass.r, grass2.r, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
-        let cg = U.lerp(grass.g, grass2.g, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
-        let cb = U.lerp(grass.b, grass2.b, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
+        const reg = this.regionAt(x, z);
+        let base;
+        if (reg === 'huaguo') base = { r: 0.30, g: 0.44, b: 0.22 };
+        else if (reg === 'pansidong') base = { r: 0.24, g: 0.18, b: 0.28 };
+        else if (reg === 'huoyan') base = { r: 0.50, g: 0.22, b: 0.14 };
+        else base = { r: 0.26, g: 0.34, b: 0.50 };
+        let c = U.lerp(base.r, base.r * 1.1, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
+        let cg = U.lerp(base.g, base.g * 1.1, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
+        let cb = U.lerp(base.b, base.b * 1.1, U.hash(x, z)) + (Math.random() - 0.5) * 0.05;
         // 岩石化（陡坡/高海拔）
         const rockW = U.clamp(U.smoothstep(0.55, 1.0, sl) * 0.85 + U.smoothstep(6.5, 10, h) * 0.7, 0, 1);
         c = U.lerp(c, rock.r, rockW); cg = U.lerp(cg, rock.g, rockW); cb = U.lerp(cb, rock.b, rockW);
-        // 水潭沙地
-        const dp = Math.sqrt((x - C.pondPos.x) * (x - C.pondPos.x) + (z - C.pondPos.z) * (z - C.pondPos.z));
-        const sandW = U.smoothstep(C.pondR + 4.5, C.pondR, dp);
-        c = U.lerp(c, sand.r, sandW); cg = U.lerp(cg, sand.g, sandW); cb = U.lerp(cb, sand.b, sandW);
-        // 洞府泥土
-        const dcv = Math.sqrt((x - C.cavePos.x) * (x - C.cavePos.x) + (z - C.cavePos.z) * (z - C.cavePos.z));
-        const dirtW = U.smoothstep(C.caveR + 7, C.caveR + 1, dcv);
-        c = U.lerp(c, dirt.r, dirtW); cg = U.lerp(cg, dirt.g, dirtW); cb = U.lerp(cb, dirt.b, dirtW);
+        // 花果山水潭沙地
+        if (reg === 'huaguo') {
+          const dp = Math.sqrt((x - C.pondPos.x) * (x - C.pondPos.x) + (z - C.pondPos.z) * (z - C.pondPos.z));
+          const sandW = U.smoothstep(C.pondR + 4.5, C.pondR, dp);
+          c = U.lerp(c, sand.r, sandW); cg = U.lerp(cg, sand.g, sandW); cb = U.lerp(cb, sand.b, sandW);
+        }
+        // 火焰山熔岩纹理
+        if (reg === 'huoyan' && h > 14) {
+          const lavaW = U.smoothstep(14, 20, h) * 0.5;
+          c = U.lerp(c, 0.8, lavaW); cg = U.lerp(cg, 0.25, lavaW); cb = U.lerp(cb, 0.1, lavaW);
+        }
         colors[i3] = c; colors[i3 + 1] = cg; colors[i3 + 2] = cb;
       }
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -538,6 +561,114 @@ window.WK = window.WK || {};
       this.scene.add(this.brazierLight);
       this.colliders.push({ type: 'circle', x: ax, z: az, r: 1.6, solidPlayer: true, solidEnemy: true, solidRay: true });
     }
+
+      /* ---------- 多区域传送门 / 存档点 / 宝箱 / 佛珠 / 区域装饰 ---------- */
+      buildRegionFeatures() {
+        const C = WK.CFG.world;
+        const R = C.regions;
+
+        // 传送门标记
+        for (const pt of C.portals) {
+          const g = new THREE.Group();
+          const col = R[pt.to] ? R[pt.to].color : 0x88ccff;
+          const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.8 });
+          const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 5, 0.8), mat);
+          p1.position.set(pt.x - 1.2, this.heightAt(pt.x, pt.z) + 2.5, pt.z);
+          const p2 = p1.clone();
+          p2.position.x = pt.x + 1.2;
+          g.add(p1, p2);
+          const arch = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.6, 0.8), mat);
+          arch.position.set(pt.x, this.heightAt(pt.x, pt.z) + 5.2, pt.z);
+          g.add(arch);
+          this.scene.add(g);
+          this.portals.push({ from: pt.from, to: pt.to, x: pt.x, z: pt.z, targetX: pt.targetX, targetZ: pt.targetZ, mesh: g });
+        }
+
+        // 存档点（土地庙）
+        const shrineMat = new THREE.MeshStandardMaterial({ color: 0x9a8a6a, roughness: 0.9 });
+        const shrineMat2 = new THREE.MeshStandardMaterial({ color: 0x6a5a3a, roughness: 0.9 });
+        const shrinePos = {
+          huaguo: [-150, -185], pansidong: [150, -185], huoyan: [-150, 185], shuilian: [150, 185]
+        };
+        for (const key in shrinePos) {
+          const sx = shrinePos[key][0], sz = shrinePos[key][1];
+          const sy = this.heightAt(sx, sz);
+          const g = new THREE.Group();
+          const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 1.8), shrineMat);
+          base.position.set(sx, sy + 0.6, sz);
+          g.add(base);
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.0, 4), shrineMat2);
+          roof.position.set(sx, sy + 1.7, sz);
+          roof.rotation.y = Math.PI / 4;
+          g.add(roof);
+          this.scene.add(g);
+          this.shrines.push({ region: key, x: sx, y: sy, z: sz, mesh: g });
+        }
+
+        // 隐藏宝箱（每区域 3 个）
+        const chestMat = new THREE.MeshStandardMaterial({ color: 0xc9a84a, metalness: 0.7, roughness: 0.3 });
+        const chestPos = {
+          huaguo: [[-220, -90], [-90, -220], [-200, -200]],
+          pansidong: [[220, -90], [90, -220], [200, -200]],
+          huoyan: [[-220, 90], [-90, 220], [-200, 200]],
+          shuilian: [[220, 90], [90, 220], [200, 200]]
+        };
+        for (const key in chestPos) {
+          for (const pos of chestPos[key]) {
+            const bx = pos[0], bz = pos[1];
+            const by = this.heightAt(bx, bz);
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.0), chestMat);
+            mesh.position.set(bx, by + 0.45, bz);
+            this.scene.add(mesh);
+            this.chests.push({ region: key, x: bx, y: by, z: bz, mesh, opened: false });
+          }
+        }
+
+        // 佛珠收集物（10 颗）
+        const beadMat = new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffaa33, emissiveIntensity: 1.4 });
+        for (let i = 0; i < C.beadCount; i++) {
+          const regKeys = Object.keys(R);
+          const key = regKeys[i % regKeys.length];
+          const cx = R[key].cx + U.rand(-120, 120);
+          const cz = R[key].cz + U.rand(-120, 120);
+          const cy = this.heightAt(cx, cz) + 1.0;
+          const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), beadMat);
+          mesh.position.set(cx, cy, cz);
+          this.scene.add(mesh);
+          this.beads.push({ x: cx, y: cy, z: cz, mesh, taken: false });
+        }
+
+        // 区域装饰：盘丝洞晶簇、火焰山熔岩光、水帘洞石柱
+        const addCrystal = (x, z, color, s) => {
+          const m = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.5 * s, 0),
+            new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, roughness: 0.3 })
+          );
+          m.position.set(x, this.heightAt(x, z) + 0.8 * s, z);
+          this.scene.add(m);
+          return m;
+        };
+        for (let i = 0; i < 8; i++) addCrystal(150 + U.rand(-120, 120), -150 + U.rand(-120, 120), 0xaa66ff, U.rand(0.6, 1.4));
+        for (let i = 0; i < 8; i++) {
+          const x = -150 + U.rand(-120, 120), z = 150 + U.rand(-120, 120);
+          const m = new THREE.Mesh(new THREE.SphereGeometry(U.rand(0.6, 1.2), 6, 5), new THREE.MeshBasicMaterial({ color: 0xff5522, transparent: true, opacity: 0.7 }));
+          m.position.set(x, this.heightAt(x, z) + 0.4, z);
+          this.scene.add(m);
+        }
+        for (let i = 0; i < 6; i++) {
+          const x = 150 + U.rand(-100, 100), z = 150 + U.rand(-100, 100);
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, U.rand(8, 14), 8), new THREE.MeshStandardMaterial({ color: 0x9aa8c8, roughness: 0.8 }));
+          m.position.set(x, this.heightAt(x, z) + 4, z);
+          this.scene.add(m);
+        }
+      }
+
+      setActiveRegion(region) {
+        this.activeRegion = region;
+        // 后续可用于按区域隐藏/释放装饰组
+      }
+
+
 
     /* ---------- 大气：云、雾霭 ---------- */
     buildAtmosphere() {

@@ -116,6 +116,23 @@ window.WK = window.WK || {};
       d.transformFill = transformBar.querySelector('#transform-fill');
       d.transformTime = transformBar.querySelector('#transform-time');
 
+      // 当前区域名称
+      const regionName = document.createElement('div');
+      regionName.id = 'region-name';
+      regionName.textContent = '花果山';
+      document.body.appendChild(regionName);
+      d.regionName = regionName;
+
+      // 小地图（M 开关）
+      const minimap = document.createElement('div');
+      minimap.id = 'minimap';
+      minimap.className = 'hidden';
+      minimap.innerHTML = '<canvas id="minimap-canvas" width="240" height="240"></canvas>';
+      document.body.appendChild(minimap);
+      d.minimap = minimap;
+      d.minimapCanvas = minimap.querySelector('#minimap-canvas');
+      d.minimapCtx = d.minimapCanvas.getContext('2d');
+
       const spellBar = document.createElement('div');
       spellBar.id = 'spell-bar';
       spellBar.innerHTML =
@@ -323,11 +340,57 @@ window.WK = window.WK || {};
       WK.audio.play('uiToggle');
     }
 
+    toggleMinimap(open) {
+      if (!this.dom) return;
+      this.dom.minimap.classList.toggle('hidden', !open);
+      if (open) this.drawMinimap();
+    }
+
+    drawMinimap() {
+      if (!this.dom || !this.dom.minimapCtx) return;
+      const ctx = this.dom.minimapCtx;
+      const S = 240, half = S / 2;
+      const g = this.game, w = g.world, R = WK.CFG.world.regions;
+      ctx.clearRect(0, 0, S, S);
+      ctx.fillStyle = 'rgba(8,10,16,0.85)';
+      ctx.fillRect(0, 0, S, S);
+      // 四区域底色
+      const keys = Object.keys(R);
+      for (const key of keys) {
+        const reg = R[key];
+        const x0 = half + reg.cx * 0.35, y0 = half + reg.cz * 0.35;
+        ctx.fillStyle = '#' + reg.color.toString(16).padStart(6, '0');
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(x0 - 52, y0 - 52, 104, 104);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(reg.name, x0 - 30, y0);
+      }
+      // 玩家箭头
+      const px = half + g.player.pos.x * 0.35, py = half + g.player.pos.z * 0.35;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(g.player.yaw);
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath();
+      ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(-6, 6); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // 佛珠/宝箱/存档点
+      for (const b of w.beads) { if (!b.taken) { ctx.fillStyle = '#ffaa33'; ctx.fillRect(half + b.x * 0.35 - 2, half + b.z * 0.35 - 2, 4, 4); } }
+      for (const c of w.chests) { if (!c.opened) { ctx.fillStyle = '#d4af37'; ctx.fillRect(half + c.x * 0.35 - 3, half + c.z * 0.35 - 3, 6, 6); } }
+      for (const s of w.shrines) { ctx.fillStyle = '#7CFC00'; ctx.fillRect(half + s.x * 0.35 - 3, half + s.z * 0.35 - 3, 6, 6); }
+    }
+
     /* ---------- 每帧刷新 ---------- */
     update(dt) {
       if (!this.dom) return;
       const p = this.game.player;
       const d = this.dom;
+      const reg = WK.CFG.world.regions[this.game.currentRegion];
+      d.regionName.textContent = reg ? reg.name : '';
+      if (this.game.minimapOpen) this.drawMinimap();
 
       const hpPct = U.clamp(p.hp / p.maxHp, 0, 1);
       d.hpFill.style.width = (hpPct * 100).toFixed(1) + '%';
