@@ -12,7 +12,8 @@ window.WK = window.WK || {};
     invertX: false,     // 反转左右
     invertY: false,     // 反转上下
     fixedCamera: false, // 固定视角
-    dist: 7.2           // 镜头距离 4 ~ 12
+    dist: 7.2,          // 镜头距离 4 ~ 12
+    quality: 'auto'     // 画质：auto | high | medium | low
   };
   const LIMITS = {
     sens: [0.2, 3.0],

@@ -16,8 +16,11 @@ $url = "http://127.0.0.1:8080/index.html?autostart=1&bench=1$Extra"
 for ($a = 1; $a -le $Attempts; $a++) {
   $before = if (Test-Path $logFile) { (Get-Content $logFile).Count } else { 0 }
   $prof = Join-Path $root ".edge-bench-$Name-$a"
-  & $edge --headless=new --disable-gpu --window-size=$Width,$Height --virtual-time-budget=15000 `
-    --user-data-dir=$prof --screenshot=(Join-Path $root "test\shot-bench-$Name.png") $url 2>&1 | Out-Null
+  $shot = Join-Path $root "test\shot-bench-$Name.png"
+  # 数组形式传参：避免 PowerShell 对 URL 中 & 的拼接破坏
+  $args = @('--headless=new', '--disable-gpu', "--window-size=$Width,$Height",
+    '--virtual-time-budget=15000', "--user-data-dir=$prof", "--screenshot=$shot", $url)
+  & $edge @args 2>&1 | Out-Null
   # 轮询 bench.log 等待信标（最长 40 秒）
   $got = $false
   for ($w = 0; $w -lt 40; $w++) {

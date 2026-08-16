@@ -35,6 +35,7 @@ window.WK = window.WK || {};
       scene.add(this.points);
       this.defaultColor = color || new THREE.Color(0.8, 0.7, 0.55);
       this.defaultGrav = opts.grav !== undefined ? opts.grav : 9;
+      this.scale = 1; // 画质分级粒子倍率
     }
     spawn(x, y, z, vx, vy, vz, life, color, grav, drag) {
       const i = this.cursor;
@@ -51,6 +52,7 @@ window.WK = window.WK || {};
       this.drag[i] = drag || 0;
     }
     burst(pos, color, count, speed, life, up, grav) {
+      count = Math.max(1, Math.round(count * this.scale));
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
         const b = Math.random() * Math.PI - Math.PI / 2;

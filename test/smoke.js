@@ -27,7 +27,7 @@ vm.createContext(sandbox);
 sandbox.window = sandbox; // 模拟浏览器：window 即全局对象
 
 const FILES = ['config.js', 'util.js', 'audio.js', 'input.js', 'particles.js', 'scene.js',
-  'player.js', 'enemies.js', 'combat.js', 'spell.js', 'cheat.js', 'settings.js', 'touch.js', 'ui.js', 'main.js'];
+  'player.js', 'enemies.js', 'combat.js', 'spell.js', 'cheat.js', 'settings.js', 'postfx.js', 'touch.js', 'ui.js', 'main.js'];
 for (const f of FILES) {
   const code = fs.readFileSync(path.join(ROOT, 'js', f), 'utf8');
   try {
@@ -78,6 +78,21 @@ check(game.enemies.length === 6, '敌人已生成（4 狼妖 + 2 石卫）');
 check(game.cheats.defs.every(d => !d.on), '作弊功能默认全部关闭');
 check(game.state === 'playing', 'startGame 后状态为 playing');
 
+// ---------- 画质分级与实例化渲染 ----------
+check(game.qualityTier === 'medium', '无头默认画质为中');
+const QT0 = WK.CFG.quality[game.qualityTier];
+check(game.world.treeTrunks instanceof THREE.InstancedMesh && game.world.treeTrunks.count === WK.CFG.world.treeCount, '树木实例化 (' + game.world.treeTrunks.count + ' 棵 = 1 draw call)');
+check(game.world.rocksInst instanceof THREE.InstancedMesh && game.world.rocksInst.count >= 30 && game.world.rocksInst.count <= WK.CFG.world.rockCount, '岩石实例化 (' + game.world.rocksInst.count + ' 块)');
+check(game.world.grass instanceof THREE.InstancedMesh && game.world.grass.count === QT0.grass, '草丛按画质实例化 (' + game.world.grass.count + ')');
+check(game.world.sky !== undefined, '渐变天空穹顶已生成');
+check(game.world.mountains instanceof THREE.InstancedMesh && game.world.mountains.count === 16, '远山轮廓已生成');
+check(Math.abs(game.world.dust.scale - QT0.particles) < 0.001, '粒子倍率按画质设置 (' + QT0.particles + ')');
+const gameLow = WK.createHeadlessGame({ quality: 'low' });
+check(gameLow.qualityTier === 'low', '低画质显式指定生效');
+check(gameLow.world.grass.count === WK.CFG.quality.low.grass, '低画质草量缩减 (' + gameLow.world.grass.count + ')');
+check(Math.abs(gameLow.world.dust.scale - WK.CFG.quality.low.particles) < 0.001, '低画质粒子倍率 0.35');
+check(gameLow.world.sun.castShadow === false, '低画质关闭阴影');
+
 // ---------- 移动 ----------
 game.cameraYaw = 0;
 const x0 = P.pos.x, z0 = P.pos.z;
@@ -116,6 +131,16 @@ tick(5);
 check(wolf0.dead === true, '一击必杀：狼妖被秒杀');
 check(game.combat.kills === killsBefore + 1, '击杀数 +1');
 game.cheats.set('oneHit', false, { quiet: true });
+
+// ---------- F3 帧率显示 ----------
+WK.input.simulateKey('F3', true);
+tick(2);
+WK.input.simulateKey('F3', false);
+check(game.fpsMeterOn === true, 'F3 打开帧率显示');
+WK.input.simulateKey('F3', true);
+tick(2);
+WK.input.simulateKey('F3', false);
+check(game.fpsMeterOn === false, '再按 F3 关闭帧率显示');
 
 // ---------- 无敌 ----------
 game.cheats.set('invincible', true, { quiet: true });

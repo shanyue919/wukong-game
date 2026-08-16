@@ -25,16 +25,22 @@ window.WK = window.WK || {};
       this.buildLights();
       this.buildTerrain();
       this.buildVegetation();
-      this.buildGroundDetails(350, 150); // 草丛/碎石实例（数量由画质分级调整）
+      // 草丛/碎石实例数量按画质分级
+      const QT = WK.CFG.quality[this.game.qualityTier] || WK.CFG.quality.medium;
+      this.buildGroundDetails(QT.grass, QT.pebbles);
       this.buildCave();
       this.buildPond();
       this.buildRuins();
       this.buildAtmosphere();
       this.buildSky();
 
-      // 两类粒子系统：尘土（不发光）/ 火花（加色发光）
+      // 三类粒子系统：尘土（不发光）/ 火花（加色发光）/ 血渍（受击血迹）
       this.dust = new WK.ParticleSystem(this.scene, 320, 0.30, new THREE.Color(0.72, 0.62, 0.5));
       this.sparks = new WK.ParticleSystem(this.scene, 320, 0.10, new THREE.Color(1, 0.85, 0.4), { additive: true });
+      this.gore = new WK.ParticleSystem(this.scene, 160, 0.12, new THREE.Color(0.55, 0.08, 0.06));
+      // 粒子倍率按画质分级
+      const QT0 = WK.CFG.quality[this.game.qualityTier] || WK.CFG.quality.medium;
+      this.dust.scale = this.sparks.scale = this.gore.scale = QT0.particles;
     }
 
     /* ---------- 光照 ---------- */
@@ -44,8 +50,9 @@ window.WK = window.WK || {};
 
       this.sun = new THREE.DirectionalLight(0xfff2d0, 1.25);
       this.sun.position.set(40, 90, 30);
-      this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(2048, 2048);
+      const QT = WK.CFG.quality[this.game.qualityTier] || WK.CFG.quality.medium;
+      this.sun.castShadow = QT.shadow;
+      this.sun.shadow.mapSize.set(QT.shadowSize, QT.shadowSize);
       // 阴影范围收窄到玩家周围（远处物体不进阴影贴图，省阴影开销）
       this.sun.shadow.camera.left = -50;
       this.sun.shadow.camera.right = 50;
@@ -684,6 +691,7 @@ window.WK = window.WK || {};
       }
       this.dust.update(dt);
       this.sparks.update(dt);
+      this.gore.update(dt);
     }
   }
 

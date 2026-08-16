@@ -102,6 +102,8 @@ window.WK = window.WK || {};
       this.spawnDmgNumber(e, d, opts.heavy);
       if (!opts.quiet) WK.audio.play(opts.heavy ? 'heavyHit' : 'hit');
       this.spawnHitSparks(e.pos.x, e.pos.y + 1.0, e.pos.z);
+      // 血迹粒子（受击反馈）
+      this.game.world.gore.burst(new THREE.Vector3(e.pos.x, e.pos.y + 1.0, e.pos.z), new THREE.Color(0.55, 0.08, 0.06), opts.heavy ? 10 : 5, 2.5, 0.5, 1, 8);
       // 打击感：命中顿帧 60ms
       this.game.hitStopT = Math.max(this.game.hitStopT, WK.CFG.player.hitStop);
       const killed = e.takeHit(d, dir, kb, { guardBreak: opts.guardBreak });

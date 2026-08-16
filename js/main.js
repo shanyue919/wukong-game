@@ -23,12 +23,13 @@ window.WK = window.WK || {};
       // 性能监控 / 基准模式（F3 帧率表；?bench=1 输出基准数据到 DOM）
       this.fpsMeterOn = false;
       this.bench = { enabled: false, frames: 0, t0: 0, done: false, renderMsSum: 0 };
-      this.qualityTier = 'auto'; // 画质分级（自动/高/中/低）
-      // bench 参数须在 startLoop 之前解析（决定帧驱动方式）
-      const qEarly = this.queryParams();
-      if (qEarly.bench) this.bench.enabled = true;
+      // 画质分级（自动/高/中/低）：须在渲染器与场景构建前解析
       this.settings = new WK.Settings();
       this.settings.load();
+      const qEarly = this.queryParams();
+      if (qEarly.bench) this.bench.enabled = true;
+      this.qualityTier = this.resolveQuality(qEarly, opts);
+      this.bloom = null;
 
       // 战斗系统状态：时间缩放（子弹时间）、顿帧、锁定、投掷物
       this.timeScale = 1;
@@ -46,15 +47,22 @@ window.WK = window.WK || {};
 
       if (!this.headless) {
         try {
-          this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          const QT = WK.CFG.quality[this.qualityTier] || WK.CFG.quality.medium;
+          this.renderer = new THREE.WebGLRenderer({ antialias: QT.antialias, powerPreference: 'high-performance' });
+          this.renderer.setPixelRatio(QT.pixelRatio);
           this.renderer.setSize(window.innerWidth, window.innerHeight);
-          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.enabled = QT.shadow;
           this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
           this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-          this.renderer.toneMappingExposure = 1.12;
+          this.renderer.toneMappingExposure = WK.CFG.bloomCfg.exposure;
           this.renderer.domElement.id = 'game-canvas';
           document.body.appendChild(this.renderer.domElement);
+          // 软件渲染器（SwiftShader/llvmpipe）强制降级为低画质
+          const gl = this.renderer.getContext();
+          const gpu = String(gl && (gl.getParameter(gl.RENDERER) || '') || '').toLowerCase();
+          if (gpu.indexOf('swiftshader') >= 0 || gpu.indexOf('llvmpipe') >= 0 || gpu.indexOf('software') >= 0) {
+            if (this.qualityTier === 'auto') this.qualityTier = 'low';
+          }
         } catch (e) {
           this.renderer = null;
           this.webglError = String((e && e.message) || e);
@@ -62,6 +70,14 @@ window.WK = window.WK || {};
           err.id = 'webgl-error';
           err.textContent = '浏览器不支持 WebGL 或初始化失败：' + this.webglError + '（请使用最新版 Chrome / Edge / Firefox）';
           document.body.appendChild(err);
+        }
+        // Bloom 后处理（按画质开启）
+        if (this.renderer) {
+          const QT2 = WK.CFG.quality[this.qualityTier] || WK.CFG.quality.medium;
+          if (QT2.bloom) {
+            const BC = WK.CFG.bloomCfg;
+            this.bloom = new WK.Bloom(this.renderer, { strength: QT2.bloomStrength, threshold: BC.threshold, exposure: BC.exposure });
+          }
         }
       }
 
@@ -125,6 +141,49 @@ window.WK = window.WK || {};
         if (kv[0]) out[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '1');
       }
       return out;
+    }
+
+    /* ---------- 画质分级 ---------- */
+    resolveQuality(q, opts) {
+      const valid = (v) => v === 'high' || v === 'medium' || v === 'low';
+      if (opts && valid(opts.quality)) return opts.quality;
+      if (q && valid(q.quality)) return q.quality;
+      const saved = this.settings ? this.settings.get('quality') : 'auto';
+      if (valid(saved)) return saved;
+      if (!U.hasDOM()) return 'medium';
+      return this.detectAutoQuality();
+    }
+
+    detectAutoQuality() {
+      const touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+      const mem = navigator.deviceMemory || 4;
+      const cores = navigator.hardwareConcurrency || 4;
+      const small = Math.min(window.innerWidth, window.innerHeight) < 520;
+      if (touch || small) return (cores <= 4 || mem <= 4) ? 'low' : 'medium';
+      return (cores >= 8 && mem >= 8) ? 'high' : 'medium';
+    }
+
+    applyQuality(tier) {
+      const list = ['high', 'medium', 'low'];
+      const t = tier === 'auto' ? (U.hasDOM() ? this.detectAutoQuality() : 'medium') : (list.indexOf(tier) >= 0 ? tier : 'medium');
+      this.qualityTier = t;
+      const QT = WK.CFG.quality[t];
+      if (this.renderer) {
+        this.renderer.setPixelRatio(QT.pixelRatio);
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.shadowMap.enabled = QT.shadow;
+      }
+      if (this.world && this.world.sun) this.world.sun.shadow.mapSize.set(QT.shadowSize, QT.shadowSize);
+      if (this.world) {
+        const systems = [this.world.dust, this.world.sparks, this.world.gore];
+        for (const ps of systems) { if (ps) ps.scale = QT.particles; }
+      }
+      if (this.bloom) { this.bloom.dispose(); this.bloom = null; }
+      if (QT.bloom && this.renderer) {
+        const BC = WK.CFG.bloomCfg;
+        this.bloom = new WK.Bloom(this.renderer, { strength: QT.bloomStrength, threshold: BC.threshold, exposure: BC.exposure });
+      }
+      if (this.ui && this.ui.dom) this.ui.toast('画质：' + ({ high: '高', medium: '中', low: '低' }[t]) + '（草/碎石数量下次进入生效）');
     }
 
     /* ---------- 敌人出生 ---------- */
@@ -441,7 +500,8 @@ window.WK = window.WK || {};
           self.update(dt);
           if (self.renderer) {
             const t0 = Date.now();
-            self.renderer.render(self.scene, self.camera);
+            if (self.bloom && self.bloom.enabled) self.bloom.render(self.scene, self.camera);
+            else self.renderer.render(self.scene, self.camera);
             if (self.bench.enabled && !self.bench.done) self.bench.renderMsSum += (Date.now() - t0);
           }
         } catch (err) {
@@ -500,6 +560,7 @@ window.WK = window.WK || {};
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (this.bloom) this.bloom.setSize(window.innerWidth, window.innerHeight);
     }
 
     /* ---------- 测试辅助 ---------- */

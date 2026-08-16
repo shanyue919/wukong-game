@@ -195,6 +195,11 @@ window.WK = window.WK || {};
         '<button class="cheat-row set-toggle" data-act="fixedCamera"><span class="cr-left"><span class="cr-label">固定视角</span><span class="cr-desc">关闭鼠标转向，保持当前视角方向</span></span><span class="cheat-status off" id="set-fixed">关</span></button>' +
         '<div class="set-row"><span class="cr-left"><span class="cr-label">镜头距离</span><span class="cr-desc">4 ~ 12 米</span></span>' +
         '<span class="set-ctrl"><button class="set-btn" data-act="dist-">-</button><b class="set-val" id="set-dist">7.2</b><button class="set-btn" data-act="dist+">+</button></span></div>' +
+        '<div class="set-row"><span class="cr-left"><span class="cr-label">画质</span><span class="cr-desc">后处理/阴影/粒子/草量自动分级</span></span>' +
+        '<span class="set-ctrl"><button class="set-btn" data-act="q-auto" style="width:auto;padding:0 8px">自动</button>' +
+        '<button class="set-btn" data-act="q-high" style="width:auto;padding:0 8px">高</button>' +
+        '<button class="set-btn" data-act="q-medium" style="width:auto;padding:0 8px">中</button>' +
+        '<button class="set-btn" data-act="q-low" style="width:auto;padding:0 8px">低</button></span></div>' +
         '</div>' +
         '<button class="cp-reset" id="set-reset">重置默认</button>' +
         '<div class="cp-note">固定视角开启时自动解除锁定（Q）；WASD 仍相对视角移动。</div>';
@@ -241,6 +246,10 @@ window.WK = window.WK || {};
           S.set('fixedCamera', !S.get('fixedCamera'));
           if (S.get('fixedCamera')) this.game.lockTarget = null; // 固定视角下解除锁定
           break;
+        case 'q-auto': S.set('quality', 'auto'); this.game.applyQuality('auto'); break;
+        case 'q-high': S.set('quality', 'high'); this.game.applyQuality('high'); break;
+        case 'q-medium': S.set('quality', 'medium'); this.game.applyQuality('medium'); break;
+        case 'q-low': S.set('quality', 'low'); this.game.applyQuality('low'); break;
       }
       WK.audio.play('uiToggle');
       this.refreshSettingsPanel();
