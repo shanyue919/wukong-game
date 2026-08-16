@@ -12,8 +12,9 @@ window.WK = window.WK || {};
     '<div class="controls"><table>' +
     '<tr><td>W / A / S / D</td><td>移动（方向键亦可）</td></tr>' +
     '<tr><td>鼠标</td><td>转动视角（指针锁定）</td></tr>' +
-    '<tr><td>鼠标左键 / J</td><td>金箍棒连击（三段连招）</td></tr>' +
-    '<tr><td>鼠标右键 / K（按住）</td><td>重击蓄力：蓄满释放强化横扫</td></tr>' +
+    '<tr><td>鼠标左键 / J</td><td>金箍棒四段连击（快·快·横扫·挑空，命中积攒棍势）</td></tr>' +
+    '<tr><td>鼠标右键 / K</td><td>重击：消耗全部棍势释放强化攻击（劈棍按住蓄力）</td></tr>' +
+    '<tr><td>X</td><td>切换棍式：劈棍（蓄力重击）→ 戳棍（远程突刺）→ 立棍（撑棍腾空横扫）</td></tr>' +
     '<tr><td>R</td><td>棍花格挡：旋转棍花，弹反远程攻击</td></tr>' +
     '<tr><td>Shift</td><td>翻滚闪避（命中前 0.3 秒内闪避触发子弹时间）</td></tr>' +
     '<tr><td>空格</td><td>跳跃 / 二段跳</td></tr>' +
@@ -55,6 +56,7 @@ window.WK = window.WK || {};
         '<div class="bar"><div class="bar-fill mp" id="mp-fill"></div></div></div>' +
         '<div class="stat-line"><span class="chip">斩妖 <b id="kill-count">0</b></span>' +
         '<span class="chip">第 <b id="wave-count">1</b> 波</span>' +
+        '<span class="chip" id="stance-chip">棍式：<b id="stance-name">劈棍</b></span>' +
         '<span class="chip hidden" id="lock-chip">锁定：<b id="lock-name">-</b></span>' +
         '<span class="chip hidden" id="meditate-chip">调息回血中…</span>' +
         '<span class="chip hidden" id="speed-chip">速度 x<b id="speed-val">1</b></span>' +
@@ -69,6 +71,8 @@ window.WK = window.WK || {};
       d.waveCount = hud.querySelector('#wave-count');
       d.lockChip = hud.querySelector('#lock-chip');
       d.lockName = hud.querySelector('#lock-name');
+      d.stanceChip = hud.querySelector('#stance-chip');
+      d.stanceName = hud.querySelector('#stance-name');
       d.meditateChip = hud.querySelector('#meditate-chip');
       d.speedChip = hud.querySelector('#speed-chip');
       d.speedVal = hud.querySelector('#speed-val');
@@ -100,6 +104,14 @@ window.WK = window.WK || {};
       document.body.appendChild(chargeBar);
       d.chargeBar = chargeBar;
       d.chargeFill = chargeBar.querySelector('#charge-fill');
+
+      // 棍势三格指示
+      const pips = document.createElement('div');
+      pips.id = 'momentum-pips';
+      pips.innerHTML = '<span class="pip"></span><span class="pip"></span><span class="pip"></span>';
+      document.body.appendChild(pips);
+      d.momentumPips = pips;
+      d.pipEls = pips.querySelectorAll('.pip');
 
       const crosshair = document.createElement('div');
       crosshair.id = 'crosshair';
@@ -307,15 +319,23 @@ window.WK = window.WK || {};
       // 调息回血指示
       d.meditateChip.classList.toggle('hidden', !p.meditating);
 
-      // 蓄力条
+      // 蓄力条（仅劈棍）
       if (p.state === 'charge') {
         d.chargeBar.classList.remove('hidden');
-        const pct = U.clamp(p.chargeT / WK.CFG.player.maxCharge, 0, 1);
+        const pct = U.clamp(p.chargeT / WK.CFG.player.stances.smash.maxCharge, 0, 1);
         d.chargeFill.style.width = (pct * 100).toFixed(0) + '%';
         d.chargeBar.classList.toggle('full', pct >= 1);
       } else {
         d.chargeBar.classList.add('hidden');
       }
+
+      // 棍式与棍势
+      d.stanceName.textContent = WK.CFG.player.stances[p.stance].label;
+      const fullMomentum = p.momentum >= WK.CFG.player.momentum.max;
+      for (let i = 0; i < d.pipEls.length; i++) {
+        d.pipEls[i].classList.toggle('filled', i < p.momentum);
+      }
+      d.momentumPips.classList.toggle('full', fullMomentum);
 
       // 子弹时间蓝色氛围
       d.vignette.classList.toggle('slowmo', this.game.slowT > 0);
@@ -339,6 +359,12 @@ window.WK = window.WK || {};
       el.style.background = pct > 0 ? 'conic-gradient(rgba(0,0,0,0.72) ' + deg + 'deg, rgba(0,0,0,0) ' + deg + 'deg)' : 'none';
       box.classList.toggle('ready', ready && manaOk);
       box.classList.toggle('no-mana', !manaOk);
+    }
+
+    /* 棍式切换回调（切换后立即刷新 HUD） */
+    onStanceChanged() {
+      if (!this.dom) return;
+      this.dom.stanceName.textContent = WK.CFG.player.stances[this.game.player.stance].label;
     }
 
     /* ---------- 提示 ---------- */

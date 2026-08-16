@@ -298,26 +298,45 @@ tick(10);
 const dSep = Math.hypot(P.pos.x - wc.pos.x, P.pos.z - wc.pos.z);
 check(dSep > 0.8, '玩家与敌人有碰撞体积，无法重叠（间距 ' + dSep.toFixed(2) + 'm）');
 
-// ---------- 蓄力重击：普通 / 蓄满强化横扫 ----------
+// ---------- 棍式与棍势：劈棍蓄力重击（0/2/3 格棍势） ----------
+check(P.stance === 'smash', '默认棍式为劈棍');
 const g2 = game.debugSpawnEnemy('golem', P.pos.x, P.pos.z + 2.5);
 g2.atkCd = 999;
 g2.hp = g2.maxHp;
+// 0 棍势：基础劈击
 WK.input.simulateButton(2, true);
 tick(6);
-check(P.state === 'charge', '按住右键进入蓄力状态');
+check(P.state === 'charge', '劈棍：按住右键进入蓄力状态');
 WK.input.simulateButton(2, false);
 tick(2);
-check(P.attackStage === 3 && P.attackData && !P.attackData.full, '松开发动普通重击');
-tick(115); // 等待 1.6 秒重击冷却结束
-const ghp0 = g2.hp;
+check(P.attackStage === 3 && P.attackData && P.attackData.heavy && P.attackData.tier === 0, '0 棍势松开发动基础劈击');
+tick(120); // 等冷却结束
+// 2 棍势：蓄力劈击·破防
+P.momentum = 2;
 WK.input.simulateButton(2, true);
-tick(60); // 1 秒 > 0.9 秒，蓄满
-check(P.chargeT >= WK.CFG.player.maxCharge * 0.99, '蓄力到达满值');
+tick(60);
+check(P.chargeT >= WK.CFG.player.stances.smash.maxCharge * 0.99, '蓄力到达满值');
+const ghp0 = g2.hp;
 WK.input.simulateButton(2, false);
-tick(20);
-check(P.attackStage === 3 && P.attackData && P.attackData.full === true, '蓄满释放强化横扫');
-tick(50);
-check(g2.hp < ghp0, '强化横扫命中敌人 (' + ghp0 + ' → ' + g2.hp.toFixed(1) + ')');
+tick(2);
+check(P.attackStage === 3 && P.attackData && P.attackData.tier === 2 && P.attackData.guardBreak, '2 棍势释放蓄力劈击·破防');
+tick(60);
+check(g2.hp < ghp0, '破防劈击命中 (' + ghp0 + ' → ' + g2.hp.toFixed(1) + ')');
+check(P.momentum === 0, '重击消耗全部棍势');
+tick(120);
+// 3 棍势：震荡波范围命中多敌
+P.momentum = 3;
+const wShock = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 3);
+wShock.atkCd = 999;
+wShock.hp = wShock.maxHp;
+const wShockHp = wShock.hp;
+const g2Hp2 = g2.hp;
+WK.input.simulateButton(2, true);
+tick(10);
+WK.input.simulateButton(2, false);
+tick(40);
+check(wShock.hp < wShockHp || g2.hp < g2Hp2, '3 棍势震荡波范围命中');
+check(P.momentum === 0, '震荡波后棍势清零');
 
 // ---------- 棍花格挡：弹反投石 ----------
 const g3 = game.debugSpawnEnemy('golem', P.pos.x + 8, P.pos.z);
@@ -504,6 +523,118 @@ check(wolfD.staggerT > 0, '敌人受击进入硬直');
 check(wolfD.knockVel.lengthSq() > 0, '敌人受击产生击退');
 check(wolfD.flashT > 0, '敌人受击闪白');
 tick(10);
+
+// ---------- 四段连击 + 挑空 + 棍势积攒 ----------
+clearEnemies();
+game.cheats.set('invincible', true, { quiet: true });
+P.teleport(0, undefined, 0);
+game.cameraYaw = 0; P.yaw = 0;
+const wolfCombo = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 2);
+wolfCombo.atkCd = 999;
+wolfCombo.hp = 9999; // 打不死，专注验证连招
+P.momentum = 0;
+let maxStage = 0, launched = false;
+WK.input.simulateButton(0, true);
+for (let f = 0; f < 140; f++) {
+  tick(1);
+  if (f % 6 === 0) WK.input.simulateButton(0, true);
+  else if (f % 6 === 3) WK.input.simulateButton(0, false);
+  if (P.attackStage > maxStage) maxStage = P.attackStage;
+  if (wolfCombo.airborne) launched = true;
+  if (f > 20 && P.attackStage === -1 && P.attackT <= 0) break;
+}
+WK.input.simulateButton(0, false);
+check(maxStage === 3, '四段连击可完整打出（到达第四段）');
+check(launched, '第四段挑空将敌人击飞（airborne）');
+check(P.momentum === 3, '轻击命中积攒棍势至 3 格（满势）');
+
+// ---------- 完美闪避积攒棍势 ----------
+P.momentum = 0;
+const wolfPD = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 2);
+wolfPD.atkCd = 999;
+wolfPD.state = 'windup';
+wolfPD.windupT = 0.2;
+WK.input.simulateKey('ShiftLeft', true);
+tick(2);
+WK.input.simulateKey('ShiftLeft', false);
+check(P.momentum >= 1, '完美闪避积攒 1 格棍势（' + P.momentum + ' 格）');
+tick(170); // 等子弹时间结束
+
+// ---------- 棍式切换（X 循环） ----------
+WK.input.simulateKey('KeyX', true); tick(2); WK.input.simulateKey('KeyX', false);
+check(P.stance === 'thrust', 'X 切换：劈棍 → 戳棍');
+WK.input.simulateKey('KeyX', true); tick(2); WK.input.simulateKey('KeyX', false);
+check(P.stance === 'pillar', 'X 切换：戳棍 → 立棍');
+WK.input.simulateKey('KeyX', true); tick(2); WK.input.simulateKey('KeyX', false);
+check(P.stance === 'smash', 'X 切换：立棍 → 劈棍（循环）');
+
+// ---------- 戳棍：远程突刺 + 攻击空中敌人 ----------
+clearEnemies();
+P.teleport(10, undefined, 10); // 远离祭坛等碰撞体，保证空旷
+P.stance = 'thrust';
+P.momentum = 1;
+game.cameraYaw = 0; P.yaw = 0;
+const wFar = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 5);
+wFar.atkCd = 999;
+wFar.hp = wFar.maxHp;
+const wFarHp = wFar.hp;
+WK.input.simulateButton(2, true); tick(2); WK.input.simulateButton(2, false);
+tick(30);
+check(wFar.hp < wFarHp, '戳棍突刺命中 5 米外敌人 (' + wFarHp + ' → ' + wFar.hp.toFixed(1) + ')');
+check(P.momentum === 0, '戳棍消耗棍势');
+tick(110); // 等冷却
+P.stance = 'thrust';
+P.momentum = 1;
+wFar.hp = 500;
+wFar.pos.set(P.pos.x, P.pos.y, P.pos.z + 3);
+wFar.setAirborne(7);
+tick(8); // 升空
+const wAirY = wFar.pos.y;
+check(wFar.airborne && wAirY > P.pos.y + 0.5, '目标处于挑空浮空状态 (y=' + wAirY.toFixed(2) + ')');
+const wAirHp = wFar.hp;
+WK.input.simulateButton(2, true); tick(2); WK.input.simulateButton(2, false);
+tick(25);
+check(wFar.hp < wAirHp, '戳棍可攻击空中（挑空）敌人 (' + wAirHp + ' → ' + wFar.hp.toFixed(1) + ')');
+
+// ---------- 立棍：撑棍腾空 + 地面攻击闪避 + 范围横扫 ----------
+clearEnemies();
+tick(110); // 等上一次重击冷却结束
+P.teleport(0, undefined, 0);
+P.stance = 'pillar';
+P.momentum = 1;
+game.cameraYaw = 0; P.yaw = 0;
+const wVault = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 2);
+wVault.atkCd = 999;
+wVault.hp = wVault.maxHp;
+const wVHp = wVault.hp;
+WK.input.simulateButton(2, true); tick(2); WK.input.simulateButton(2, false);
+tick(10); // 上升段
+check(P.vaultT > 0 && P.pos.y > 2.0, '立棍撑棍腾空上升 (y=' + P.pos.y.toFixed(2) + 'm)');
+// 腾空期间地面攻击落空
+game.cheats.set('invincible', false, { quiet: true });
+P.hp = P.maxHp;
+wVault.atkCd = 0; wVault.windupT = 0.01; wVault.state = 'windup';
+tick(5);
+check(P.hp === P.maxHp, '立棍腾空期间地面攻击落空（不受伤）');
+game.cheats.set('invincible', true, { quiet: true });
+tick(55); // 空中横扫 + 落地
+check(wVault.hp < wVHp, '立棍空中横扫命中敌人 (' + wVHp + ' → ' + wVault.hp.toFixed(1) + ')');
+check(P.vaultT <= 0 && P.grounded === true, '立棍落地恢复');
+
+// ---------- 破防：打断前摇 + 长硬直 ----------
+tick(120); // 等重击冷却
+P.stance = 'smash';
+P.momentum = 2;
+const wGB = game.debugSpawnEnemy('wolf', P.pos.x, P.pos.z + 2);
+wGB.atkCd = 999;
+wGB.hp = 500;
+wGB.state = 'windup';
+wGB.windupT = 0.5; // 前摇中
+WK.input.simulateButton(2, true); tick(2); WK.input.simulateButton(2, false);
+tick(30);
+check(wGB.state !== 'windup', '破防打断敌人前摇');
+check(wGB.staggerT > 0.3, '破防造成长硬直 (staggerT=' + wGB.staggerT.toFixed(2) + ')');
+check(P.momentum === 0, '破防劈击消耗棍势');
 
 // ---------- AI 长跑稳定性 ----------
 let stable = true;

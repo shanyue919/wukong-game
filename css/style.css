@@ -106,6 +106,22 @@ html, body {
   transition: width 0.05s linear;
 }
 #charge-bar.full #charge-fill { background: linear-gradient(90deg, #ff9d2e, #ffe27a); box-shadow: 0 0 12px #ffd76a; }
+
+/* ---------- 棍势三格 ---------- */
+#momentum-pips {
+  position: fixed; left: 18px; top: 96px; display: flex; gap: 6px;
+  z-index: 10; pointer-events: none;
+}
+#momentum-pips .pip {
+  width: 38px; height: 10px; border: 1px solid rgba(212,175,55,0.6);
+  background: rgba(0,0,0,0.5); border-radius: 3px;
+}
+#momentum-pips .pip.filled {
+  background: linear-gradient(180deg, #ffe27a, #d4af37);
+  box-shadow: 0 0 8px rgba(255,215,106,0.8);
+}
+#momentum-pips.full .pip.filled { animation: pipsglow 1s ease-in-out infinite; }
+@keyframes pipsglow { 50% { box-shadow: 0 0 16px #ffd76a; background: #fff3c4; } }
 #flash-text {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   pointer-events: none; z-index: 12; opacity: 0;
@@ -257,6 +273,7 @@ body.touch-mode #touch-layer { display: block; }
 #tb-jump   { width: 58px; height: 58px; font-size: 17px; right: 282px; bottom: 62px; }
 #tb-parry  { width: 56px; height: 56px; font-size: 16px; right: 208px; bottom: 140px; }
 #tb-lock   { width: 56px; height: 56px; font-size: 16px; right: 276px; bottom: 140px; }
+#tb-stance { width: 56px; height: 56px; font-size: 16px; right: 344px; bottom: 140px; }
 #tb-spell1 { width: 54px; height: 54px; font-size: 15px; right: 130px; top: 62px; }
 #tb-spell2 { width: 54px; height: 54px; font-size: 15px; right: 62px; top: 62px; }
 #tb-heal   { width: 54px; height: 54px; font-size: 15px; right: 198px; top: 62px; }

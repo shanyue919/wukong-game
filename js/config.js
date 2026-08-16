@@ -1,5 +1,8 @@
 /* =========================================================
  * config.js — 全局配置（数值集中管理，便于平衡调整）
+ * 战斗体系：「棍势」驱动 —— 轻击命中/完美闪避积攒棍势（3 格），
+ * 重击一次性消耗全部棍势，按棍式释放强化攻击。
+ * 三种棍式（X 循环）：劈棍（蓄力重击）/ 戳棍（远程突刺）/ 立棍（撑棍腾空横扫）
  * ========================================================= */
 window.WK = window.WK || {};
 (function () {
@@ -28,18 +31,54 @@ window.WK = window.WK || {};
       jumpVel: 8.6, gravity: 22, airJumps: 1,
       rollSpeed: 13, rollDur: 0.42, rollIFrames: 0.32, rollCd: 1.0,
       radius: 0.42,
+      heavyCd: 1.6,          // 重击公共冷却
+      stanceKey: 'KeyX',     // 切换棍式
+      // 轻攻击四段连招：快、快、横扫、挑空 —— 每段命中积攒 1 格棍势
       light: [
-        { dmg: 12, range: 2.9,  arc: Math.PI * 0.62, dur: 0.45, kb: 4.2, activeStart: 0.20, activeEnd: 0.55 },
-        { dmg: 13, range: 3.0,  arc: Math.PI * 0.62, dur: 0.45, kb: 4.8, activeStart: 0.20, activeEnd: 0.55 },
-        { dmg: 22, range: 3.25, arc: Math.PI * 0.72, dur: 0.55, kb: 8.5, activeStart: 0.22, activeEnd: 0.60 }
+        { dmg: 10, range: 2.9,  arc: Math.PI * 0.55, dur: 0.32, kb: 3.5, activeStart: 0.18, activeEnd: 0.55, name: '快' },
+        { dmg: 11, range: 3.0,  arc: Math.PI * 0.55, dur: 0.32, kb: 4.0, activeStart: 0.18, activeEnd: 0.55, name: '快' },
+        { dmg: 18, range: 3.3,  arc: Math.PI * 1.30, dur: 0.50, kb: 7.0, activeStart: 0.20, activeEnd: 0.60, name: '横扫' },
+        { dmg: 20, range: 3.1,  arc: Math.PI * 1.10, dur: 0.55, kb: 9.0, activeStart: 0.22, activeEnd: 0.60, name: '挑空', launch: true, launchVel: 7.5 }
       ],
-      // 重击（右键/K 按住蓄力，松开发动；蓄满 = 强化横扫）
-      heavy:     { dmg: 36, range: 3.3, arc: Math.PI * 0.80, dur: 0.95, aoe: 2.7, kb: 10, cd: 1.6, activeStart: 0.30, activeEnd: 0.55 },
-      heavyFull: { dmg: 55, range: 3.9, arc: Math.PI * 1.85, dur: 0.85, aoe: 3.4, kb: 14, cd: 1.6, activeStart: 0.28, activeEnd: 0.68, full: true },
-      maxCharge: 0.9,       // 蓄满所需时间（秒）
+      // 棍势：上限 3 格；轻击命中 +1、完美闪避 +1；重击一次性消耗全部
+      momentum: { max: 3, lightHitGain: 1, perfectGain: 1 },
+      // 三种棍式：tiers[0..3] 对应消耗 0/1/2/3 格棍势的强化等级
+      stances: {
+        // 劈棍：蓄力重击，单体高伤；2 格破防；3 格大范围震荡波
+        smash: {
+          label: '劈棍', charge: true, maxCharge: 0.9, chargeBonus: 0.35,
+          tiers: [
+            { dmg: 32, range: 3.3, arc: Math.PI * 0.80, dur: 0.95, aoe: 2.7, kb: 10, activeStart: 0.30, activeEnd: 0.55 },
+            { dmg: 40, range: 3.6, arc: Math.PI * 1.85, dur: 0.45, aoe: 3.0, kb: 9,  activeStart: 0.15, activeEnd: 0.55, tag: '快速横扫' },
+            { dmg: 62, range: 3.5, arc: Math.PI * 0.75, dur: 0.95, aoe: 2.8, kb: 12, activeStart: 0.30, activeEnd: 0.55, guardBreak: true, tag: '蓄力劈击·破防' },
+            { dmg: 55, range: 3.5, arc: Math.PI * 1.90, dur: 0.90, aoe: 5.5, kb: 14, activeStart: 0.25, activeEnd: 0.60, shockwave: true, tag: '震荡波' }
+          ]
+        },
+        // 戳棍：远距离突刺，可攻击空中敌人；3 格贯穿一线
+        thrust: {
+          label: '戳棍', charge: false,
+          tiers: [
+            { dmg: 28, range: 5.0, width: 1.3, dur: 0.45, kb: 6,  dash: 8,  airOK: true, activeStart: 0.15, activeEnd: 0.55 },
+            { dmg: 42, range: 5.5, width: 1.4, dur: 0.45, kb: 8,  dash: 9,  airOK: true, tag: '强化突刺', activeStart: 0.15, activeEnd: 0.55 },
+            { dmg: 58, range: 6.0, width: 1.5, dur: 0.50, kb: 11, dash: 10, airOK: true, guardBreak: true, tag: '破防突刺', activeStart: 0.15, activeEnd: 0.55 },
+            { dmg: 72, range: 7.0, width: 1.6, dur: 0.55, kb: 13, dash: 12, airOK: true, tag: '贯穿突刺', activeStart: 0.15, activeEnd: 0.55 }
+          ]
+        },
+        // 立棍：以棍撑地腾空，范围横扫；腾空期间可躲地面攻击
+        pillar: {
+          label: '立棍', charge: false,
+          vault: { rise: 4.4, riseT: 0.22, hangT: 0.55 },
+          tiers: [
+            { dmg: 30, aoe: 3.0, kb: 8,  dur: 0.50 },
+            { dmg: 42, aoe: 3.4, kb: 9,  dur: 0.45, tag: '疾风横扫' },
+            { dmg: 55, aoe: 3.8, kb: 12, dur: 0.55, guardBreak: true, tag: '破防横扫' },
+            { dmg: 60, aoe: 6.0, kb: 15, dur: 0.60, shockwave: true, tag: '崩山震荡' }
+          ]
+        }
+      },
       // 棍花格挡（R）：旋转棍花，反弹远程攻击
       parry: { key: 'KeyR', dur: 0.9, cd: 2.5, radius: 2.7, arc: Math.PI * 1.3, reflectDmg: 18, pushDmg: 6, pushR: 1.9 },
-      // 完美闪避：攻击命中前窗口内闪避 → 子弹时间
+      // 完美闪避：攻击命中前窗口内闪避 → 子弹时间（并积攒 1 格棍势）
       perfect: { window: 0.3, slowT: 2.0, timeScale: 0.25 },
       // 打击感：命中顿帧（秒）
       hitStop: 0.06
@@ -48,12 +87,14 @@ window.WK = window.WK || {};
       wolf: {
         hp: 45, radius: 0.75, speed: 2.6, chaseSpeed: 7.0, dmg: 9,
         atkRange: 2.3, atkCd: 1.6, windup: 0.42, aggro: 18, lungeSpeed: 10, lungeTime: 0.30,
+        launchScale: 1.0,
         // 妖风（远程风刃，可被棍花格挡）
         ranged: { range: [8, 14], windup: 0.5, speed: 14, dmg: 8, gravity: 0, color: 0x9fd8a0, size: 0.3, shape: 'wind' }
       },
       golem: {
         hp: 160, radius: 1.25, speed: 1.4, chaseSpeed: 3.4, dmg: 24,
         atkRange: 3.3, atkCd: 3.0, windup: 0.9, aggro: 22, aoe: 3.5, kb: 13,
+        launchScale: 0.55,
         // 投石（抛物线远程，可被棍花格挡反弹）
         ranged: { range: [7, 17], windup: 0.7, speed: 15, dmg: 14, gravity: 8, color: 0x6d6d74, size: 0.32, shape: 'rock' }
       },

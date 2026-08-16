@@ -22,37 +22,76 @@ window.WK = window.WK || {};
       if (this.game.ui) this.game.ui.onKill(this.kills);
     }
 
-    /* 玩家挥击判定 */
+    /* 玩家挥击判定（棍弧）：轻击积攒棍势，第四段挑空；重击按棍式/棍势强化 */
     playerMelee(player, data) {
       for (const e of this.game.enemies) {
         if (e.dead) continue;
         const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
         const dist = Math.hypot(dx, dz);
         if (dist > data.range + e.radius + 0.5) continue;
+        // 空中（挑空）目标只有戳棍可及
+        if (!data.airOK && (e.pos.y - player.pos.y) > 1.5) continue;
         const ang = Math.abs(U.angleDiff(Math.atan2(dx, dz), player.yaw));
         if (ang > data.arc / 2) continue;
         if (player.hitSet.has(e.id)) continue;
         player.hitSet.add(e.id);
         const d = dist || 1;
-        this.hitEnemy(e, data.dmg, { x: dx / d, z: dz / d }, data.kb, { heavy: !!data.heavy });
+        this.hitEnemy(e, data.dmg, { x: dx / d, z: dz / d }, data.kb, { heavy: !!data.heavy, guardBreak: data.guardBreak, gainMomentum: !!data.light });
+        if (data.launch) this.launchEnemy(e, data.launchVel);
         // 打击感：每次命中轻微震屏，重击更强
         this.addShake(data.heavy ? 0.35 : 0.16);
       }
     }
 
-    /* 重击落地震击 */
-    playerSlam(player, aoe, dmg, kb) {
+    /* 戳棍突刺：直线贯穿判定（可攻击空中敌人） */
+    playerThrust(player, data) {
+      const f = player.fwd;
+      for (const e of this.game.enemies) {
+        if (e.dead || player.hitSet.has(e.id)) continue;
+        const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
+        const along = dx * f.x + dz * f.z;
+        if (along < 0 || along > data.range) continue;
+        const lat = Math.abs(-dx * f.z + dz * f.x);
+        if (lat > data.width + e.radius) continue;
+        if (Math.abs(e.pos.y - player.pos.y) > 6) continue;
+        player.hitSet.add(e.id);
+        const dd = Math.hypot(dx, dz) || 1;
+        this.hitEnemy(e, data.dmg, { x: dx / dd, z: dz / dd }, data.kb, { heavy: true, guardBreak: data.guardBreak, thrust: true });
+        this.addShake(0.3);
+      }
+    }
+
+    /* 挑空：敌人升空（狼妖全额，石卫减半） */
+    launchEnemy(e, vel) {
+      e.setAirborne(vel);
+      this.game.world.dust.burst(new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z), new THREE.Color(0.82, 0.75, 0.55), 12, 4, 0.6, 2, 6);
+      WK.audio.play('launch');
+      this.addShake(0.22);
+    }
+
+    /* 重击落地震击（立棍横扫 / 劈棍震地；震荡波随 3 格棍势） */
+    playerSlam(player, aoe, dmg, kb, opts) {
+      opts = opts || {};
       for (const e of this.game.enemies) {
         if (e.dead) continue;
         const dist = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
         if (dist > aoe + e.radius) continue;
+        if (Math.abs(e.pos.y - player.pos.y) > 6) continue;
         const d = dist || 1;
-        this.hitEnemy(e, dmg, { x: (e.pos.x - player.pos.x) / d, z: (e.pos.z - player.pos.z) / d }, kb, { heavy: true, quiet: true });
+        this.hitEnemy(e, dmg, { x: (e.pos.x - player.pos.x) / d, z: (e.pos.z - player.pos.z) / d }, kb, { heavy: true, quiet: true, guardBreak: opts.guardBreak });
       }
-      this.spawnRing(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), aoe, 0xffcc66);
-      WK.audio.play('slam');
+      if (opts.shockwave) {
+        this.spawnRing(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), Math.max(aoe, 5), 0xffcc66);
+        this.spawnRing(new THREE.Vector3(player.pos.x, player.pos.y + 0.1, player.pos.z), Math.max(aoe, 5) * 0.6, 0xffffff);
+        this.game.world.dust.burst(new THREE.Vector3(player.pos.x, player.pos.y + 0.3, player.pos.z), new THREE.Color(0.85, 0.75, 0.5), 34, 8, 1.1, 3, 6);
+        WK.audio.play('shockwave');
+        this.game.hitStopT = Math.max(this.game.hitStopT, 0.1);
+      } else {
+        this.spawnRing(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), aoe, 0xffcc66);
+        WK.audio.play('slam');
+      }
       player.dustPuff(1.6);
-      this.addShake(0.55);
+      this.addShake(opts.shockwave ? 0.75 : 0.55);
     }
 
     /* 对敌人造成伤害（一击必杀作弊在此生效） */
@@ -65,7 +104,12 @@ window.WK = window.WK || {};
       this.spawnHitSparks(e.pos.x, e.pos.y + 1.0, e.pos.z);
       // 打击感：命中顿帧 60ms
       this.game.hitStopT = Math.max(this.game.hitStopT, WK.CFG.player.hitStop);
-      const killed = e.takeHit(d, dir, kb);
+      const killed = e.takeHit(d, dir, kb, { guardBreak: opts.guardBreak });
+      if (opts.guardBreak && !killed) {
+        this.spawnFloatText(e.pos.x, e.pos.y + 2.4, e.pos.z, '破防!', '#ffd76a');
+      }
+      // 轻击命中积攒棍势
+      if (opts.gainMomentum) this.game.player.addMomentum(WK.CFG.player.momentum.lightHitGain);
       if (killed) {
         this.addKill();
         this.addShake(0.3);
@@ -74,10 +118,15 @@ window.WK = window.WK || {};
       }
     }
 
-    /* 敌人（或投掷物）命中玩家；fromPos 可选，用于远程伤害方向 */
-    enemyHitPlayer(e, dmg, fromPos) {
+    /* 敌人（或投掷物）命中玩家；ground 为地面攻击（立棍腾空可躲避） */
+    enemyHitPlayer(e, dmg, fromPos, opts) {
       const p = this.game.player;
       if (p.dead) return;
+      if (opts && opts.ground && p.vaultT > 0) {
+        // 立棍腾空：地面攻击落空
+        this.game.world.sparks.burst(new THREE.Vector3(p.pos.x, p.pos.y + 0.5, p.pos.z), new THREE.Color(1, 0.9, 0.5), 6, 2, 0.4, 1, 4);
+        return;
+      }
       const ox = fromPos ? fromPos.x : (e ? e.pos.x : p.pos.x + 1);
       const oz = fromPos ? fromPos.z : (e ? e.pos.z : p.pos.z + 1);
       const dx = p.pos.x - ox, dz = p.pos.z - oz;

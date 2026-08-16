@@ -108,6 +108,12 @@ window.WK = window.WK || {};
         case 'lockon':   this._tone(880, 0.06, 'square', 0.09, 990); break;
         case 'rockThrow': this._noise(0.35, 0.28, 500, 0.7, 1600); this._tone(140, 0.3, 'sawtooth', 0.11, 90); break;
         case 'heal':      this._tone(660, 0.22, 'sine', 0.11, 880); this._tone(880, 0.3, 'sine', 0.09, 1320); break;
+        case 'stance':    this._tone(520, 0.06, 'square', 0.08, 620); this._tone(780, 0.07, 'square', 0.06, 880); break;
+        case 'launch':    this._noise(0.3, 0.25, 1800, 1.2, 2600); this._tone(240, 0.28, 'sine', 0.16, 900); break;
+        case 'shockwave': this._noise(0.5, 0.75, 260, 0.6, 60); this._tone(60, 0.5, 'sine', 0.55, 35); break;
+        case 'guardBreak': this._noise(0.2, 0.55, 2600, 1.5, 900); this._tone(1100, 0.15, 'square', 0.18, 400); break;
+        case 'momentum':  this._tone(880, 0.16, 'sine', 0.16, 1170); this._tone(1170, 0.28, 'sine', 0.14, 1560); break;
+        case 'vault':     this._noise(0.3, 0.3, 900, 1, 2600); this._tone(300, 0.25, 'sine', 0.14, 700); break;
       }
     }
   }

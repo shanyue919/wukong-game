@@ -1,8 +1,8 @@
 /* =========================================================
  * player.js — 角色模块：孙悟空（程序化建模、第三人称移动、
- *             跳跃/二段跳、翻滚闪避（完美闪避·子弹时间）、
- *             三段连击、蓄力重击（蓄满强化横扫）、棍花格挡、
- *             锁定朝向、与敌人的身体碰撞、生命法力）
+ *             跳跃/二段跳、翻滚闪避（完美闪避·子弹时间·积攒棍势）、
+ *             四段连击（末段挑空）、三种棍式（劈/戳/立，X 切换）、
+ *             棍势驱动的强化重击、棍花格挡、调息回血、身体碰撞）
  * ========================================================= */
 window.WK = window.WK || {};
 (function () {
@@ -179,7 +179,11 @@ window.WK = window.WK || {};
       this.grounded = false;
       this.airJumps = 0;
 
-      this.attackStage = -1;     // -1 无 / 0..2 轻击 / 3 重击
+      // ---- 棍势与棍式 ----
+      this.momentum = 0;         // 棍势 0..3 格
+      this.stance = 'smash';     // smash 劈棍 | thrust 戳棍 | pillar 立棍
+
+      this.attackStage = -1;     // -1 无 / 0..3 轻击四段 / 3 重击（attackData.heavy 区分）
       this.attackT = 0;
       this.attackData = null;
       this.combo = 0;
@@ -187,7 +191,10 @@ window.WK = window.WK || {};
       this.heavyCd = 0;
       this.hitSet = new Set();
 
-      this.chargeT = 0;          // 蓄力进度
+      this.chargeT = 0;          // 劈棍蓄力进度
+      this.vaultT = 0;           // 立棍腾空计时
+      this.vaultHit = false;
+      this.vaultData = null;
       this.parryT = 0;           // 棍花持续时间
       this.parryCd = 0;
       this.parryHitSet = new Set();
@@ -203,6 +210,16 @@ window.WK = window.WK || {};
       this.inWater = false;
       this.landImpact = 0;
 
+      // 满棍势金色光环
+      this.aura = null;
+      if (U.hasDOM()) {
+        const tex = U.radialTexture(128, 'rgba(255,210,90,0.6)', 'rgba(255,170,40,0)');
+        this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.aura.scale.setScalar(2.4);
+        this.aura.visible = false;
+        this.game.scene.add(this.aura);
+      }
+
       this.root.position.copy(this.pos);
       this.game.scene.add(this.root);
     }
@@ -217,6 +234,31 @@ window.WK = window.WK || {};
       const t = this.game.lockTarget;
       if (t && !t.dead) return Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
       return this.game.cameraYaw;
+    }
+
+    /* ---------- 棍势 ---------- */
+    addMomentum(n) {
+      if (this.dead || n <= 0) return;
+      const C = WK.CFG.player.momentum;
+      const before = this.momentum;
+      this.momentum = Math.min(C.max, this.momentum + n);
+      if (before < C.max && this.momentum >= C.max) {
+        WK.audio.play('momentum');
+        this.game.ui.flashText('势');
+        this.game.ui.toast('棍势已满！重击释放强化一击');
+        this.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.3, this.pos.z), new THREE.Color(1, 0.85, 0.4), 22, 4, 0.8, 1.5, 2);
+      }
+    }
+    consumeMomentum() { this.momentum = 0; }
+
+    /* ---------- 棍式切换（X）---------- */
+    switchStance() {
+      const order = ['smash', 'thrust', 'pillar'];
+      this.stance = order[(order.indexOf(this.stance) + 1) % order.length];
+      if (this.state === 'charge') { this.state = 'idle'; this.chargeT = 0; } // 切换取消蓄力（不消耗棍势）
+      WK.audio.play('stance');
+      this.game.ui.toast('棍式切换：' + WK.CFG.player.stances[this.stance].label);
+      if (this.game.ui.onStanceChanged) this.game.ui.onStanceChanged();
     }
 
     /* ---------- 主更新 ---------- */
@@ -239,11 +281,11 @@ window.WK = window.WK || {};
 
       // ---- 调息回血（按住 B，站立不动时持续回复生命）----
       const meditating = playing && !this.dead && this.grounded && this.hurtT <= 0 &&
-        this.attackT <= 0 && this.rollT <= 0 && this.parryT <= 0 && this.state !== 'charge' &&
+        this.attackT <= 0 && this.rollT <= 0 && this.parryT <= 0 && this.vaultT <= 0 && this.state !== 'charge' &&
         WK.input.key('KeyB') && wish.lengthSq() < 0.01;
       this.meditating = meditating;
       if (meditating) {
-        this.hp = Math.min(this.maxHp, this.hp + WK.CFG.player.meditateHeal * dt);
+        this.hp = Math.min(this.maxHp, this.hp + C.meditateHeal * dt);
         this.meditateT += dt;
         if (this.meditateT >= 0.5) { this.meditateT = 0; WK.audio.play('heal'); }
         if (Math.random() < dt * 14) {
@@ -257,6 +299,24 @@ window.WK = window.WK || {};
         this.meditateT = 0;
       }
 
+      // ---- 立棍腾空（撑棍升空 + 空中横扫，可躲地面攻击）----
+      if (this.vaultT > 0) {
+        this.vaultT = Math.max(0, this.vaultT - dt);
+        const V = C.stances.pillar.vault;
+        const rising = this.vaultT > V.hangT;
+        if (rising) this.vel.y = V.rise / V.riseT;
+        if (!this.vaultHit && !rising) {
+          this.vaultHit = true;
+          this.vel.y = 0; // 顶点：结束上升惯性，开始下落
+          const w = this.vaultData;
+          this.game.combat.playerSlam(this, w.aoe, w.dmg, w.kb, { shockwave: w.shockwave, guardBreak: w.guardBreak });
+          WK.audio.play('whoosh');
+        }
+        this.applyPhysics(dt, new THREE.Vector3(), 0);
+        this.updateModel(dt, new THREE.Vector3());
+        return;
+      }
+
       // ---- 棍花格挡（原地，可被翻滚取消）----
       if (this.parryT > 0) {
         this.parryT -= dt;
@@ -267,7 +327,7 @@ window.WK = window.WK || {};
         return;
       }
 
-      // ---- 蓄力重击 ----
+      // ---- 劈棍蓄力 ----
       if (this.state === 'charge') {
         this.updateCharge(dt, wish);
         return;
@@ -284,7 +344,6 @@ window.WK = window.WK || {};
 
       // 攻击状态机
       if (meditating) {
-        // 调息中忽略攻击与操作输入
         this.attackStage = -1;
         this.attackData = null;
         this.hitSet.clear();
@@ -308,7 +367,6 @@ window.WK = window.WK || {};
       const yaw = this.game.cameraYaw;
       let fx = 0, fz = 0;
       if (input.virtualMove) {
-        // 触屏虚拟摇杆
         fx = U.clamp(input.virtualMove.fx, -1, 1);
         fz = U.clamp(input.virtualMove.fz, -1, 1);
       } else {
@@ -328,7 +386,6 @@ window.WK = window.WK || {};
         // F = (sin, cos) 为镜头前方（远离镜头）；R = (-cos, sin) 为屏幕右方
         return new THREE.Vector3(fz * sin - fx * cos, 0, fz * cos + fx * sin);
       }
-      // 飞行：前后沿镜头俯仰方向，另加升降输入
       const pitch = this.game.cameraPitch;
       const fwd = new THREE.Vector3(sin * Math.cos(pitch), Math.sin(pitch), cos * Math.cos(pitch));
       const right = new THREE.Vector3(-cos, 0, sin);
@@ -341,11 +398,12 @@ window.WK = window.WK || {};
     handleInput(dt, wish) {
       const C = WK.CFG.player;
       const input = WK.input;
+      if (input.keyPressed(C.stanceKey)) this.switchStance();
       if (input.keyPressed('Space') && !this.isFlying) this.tryJump();
       if (input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) this.tryRoll(wish);
       if (input.keyPressed(C.parry.key)) this.tryParry();
       if (input.btnPressed(0) || input.keyPressed('KeyJ')) this.tryLight();
-      if (input.btnPressed(2) || input.keyPressed('KeyK')) this.tryHeavyStart();
+      if (input.btnPressed(2) || input.keyPressed('KeyK')) this.tryHeavy();
     }
 
     tryJump() {
@@ -365,7 +423,7 @@ window.WK = window.WK || {};
       }
     }
 
-    /* ---------- 翻滚（含完美闪避判定）---------- */
+    /* ---------- 翻滚（完美闪避：子弹时间 + 积攒棍势）---------- */
     tryRoll(wish) {
       const C = WK.CFG.player;
       const cheats = this.game.cheats;
@@ -381,8 +439,10 @@ window.WK = window.WK || {};
       else this.rollDir.copy(this.fwd);
       WK.audio.play('whoosh');
       this.dustPuff(0.9);
-      // 完美闪避：敌人攻击命中前 0.3 秒内闪避 → 子弹时间
-      if (this.checkPerfectDodge()) this.game.triggerBulletTime();
+      if (this.checkPerfectDodge()) {
+        this.addMomentum(C.momentum.perfectGain);
+        this.game.triggerBulletTime();
+      }
     }
 
     checkPerfectDodge() {
@@ -403,7 +463,7 @@ window.WK = window.WK || {};
       return false;
     }
 
-    /* ---------- 轻击连招 ---------- */
+    /* ---------- 轻击四段连招（每段命中积攒棍势）---------- */
     startLight(stage) {
       const C = WK.CFG.player;
       this.attackStage = stage;
@@ -415,41 +475,50 @@ window.WK = window.WK || {};
     }
 
     tryLight() {
-      if (this.rollT > 0 || this.parryT > 0) return;
+      if (this.rollT > 0 || this.parryT > 0 || this.vaultT > 0) return;
       if (this.state === 'charge') { this.state = 'idle'; this.chargeT = 0; } // 取消蓄力
       if (this.attackT > 0) {
+        if (!this.attackData || this.attackData.heavy) return;
         const p = 1 - this.attackT / this.attackData.dur;
-        if (p > 0.5 && this.attackStage < 3) this.comboBuffer = true; // 连击缓冲
+        if (p > 0.5 && this.attackStage < 3) this.comboBuffer = true; // 连击缓冲（最多四段）
         return;
       }
-      this.startLight(this.comboBuffer ? Math.min(2, this.combo + 1) : 0);
+      this.startLight(this.comboBuffer ? Math.min(3, this.combo + 1) : 0);
       this.comboBuffer = false;
     }
 
-    /* ---------- 蓄力重击 ---------- */
-    tryHeavyStart() {
-      if (this.heavyCd > 0 || this.rollT > 0 || this.parryT > 0 || this.attackT > 0) return;
-      if (this.state === 'charge') return;
-      this.state = 'charge';
-      this.chargeT = 0;
+    /* ---------- 重击：棍势驱动，按棍式分支 ---------- */
+    tryHeavy() {
+      const C = WK.CFG.player;
+      if (this.heavyCd > 0 || this.rollT > 0 || this.parryT > 0 || this.vaultT > 0 || this.attackT > 0 || this.dead) return;
+      const S = C.stances[this.stance];
       this.combo = 0;
       this.comboBuffer = false;
       this.hitSet.clear();
-      WK.audio.play('charge');
+      if (S.charge) {
+        // 劈棍：蓄力，松开发动
+        if (this.state === 'charge') return;
+        this.state = 'charge';
+        this.chargeT = 0;
+        WK.audio.play('charge');
+      } else {
+        // 戳棍 / 立棍：立即发动
+        this.executeHeavy();
+      }
     }
 
     updateCharge(dt, wish) {
       const C = WK.CFG.player;
+      const S = C.stances.smash;
       const input = WK.input;
       if (this.hurtT > 0) { this.state = 'idle'; this.chargeT = 0; this.applyPhysics(dt, wish, C.walkSpeed); return; }
-      // 蓄力中可翻滚取消 / 棍花取消
       if (input.keyPressed('ShiftLeft') || input.keyPressed('ShiftRight') || input.keyPressed('AltLeft')) { this.tryRoll(wish); return; }
       if (input.keyPressed(C.parry.key)) { this.tryParry(); return; }
       const held = input.btn(2) || input.key('KeyK');
       if (held && this.game.state === 'playing' && !this.dead) {
         const prev = this.chargeT;
-        this.chargeT = Math.min(C.maxCharge, this.chargeT + dt);
-        if (prev < C.maxCharge && this.chargeT >= C.maxCharge) {
+        this.chargeT = Math.min(S.maxCharge, this.chargeT + dt);
+        if (prev < S.maxCharge && this.chargeT >= S.maxCharge) {
           WK.audio.play('charge');
           this.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.5, this.pos.z), new THREE.Color(1, 0.85, 0.4), 16, 3.5, 0.6, 1, 1);
         }
@@ -463,23 +532,56 @@ window.WK = window.WK || {};
 
     releaseHeavy() {
       const C = WK.CFG.player;
-      const full = this.chargeT >= C.maxCharge * 0.92;
-      const data = full ? C.heavyFull : C.heavy;
+      const S = C.stances.smash;
+      const tier = Math.min(this.momentum, 3);
+      const bonus = 1 + S.chargeBonus * U.clamp(this.chargeT / S.maxCharge, 0, 1);
+      this.consumeMomentum();
       this.state = 'idle';
       this.chargeT = 0;
+      const base = S.tiers[tier];
       this.attackStage = 3;
-      this.attackData = data;
-      this.attackT = data.dur;
-      this.heavyCd = this.game.cheats.isOn('noCooldown') ? 0 : data.cd;
-      this.hitSet.clear();
-      this.combo = 0;
-      this.comboBuffer = false;
-      WK.audio.play(full ? 'heavyHit' : 'whoosh');
-      if (full) {
-        this.world.sparks.burst(new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z), new THREE.Color(1, 0.85, 0.4), 26, 5, 0.8, 1.5, 2);
-        this.game.ui.flashText('扫');
-        this.game.combat.addShake(0.25);
+      this.attackData = Object.assign({}, base, { tier: tier, heavy: true, dmg: Math.round(base.dmg * bonus) });
+      this.attackT = this.attackData.dur;
+      this.heavyCd = this.game.cheats.isOn('noCooldown') ? 0 : C.heavyCd;
+      WK.audio.play(base.shockwave ? 'shockwave' : (tier >= 2 ? 'heavyHit' : 'whoosh'));
+      if (base.tag) this.game.ui.toast(base.tag + '！');
+      if (base.shockwave) this.game.ui.flashText('震');
+    }
+
+    executeHeavy() {
+      const C = WK.CFG.player;
+      const S = C.stances[this.stance];
+      const tier = Math.min(this.momentum, 3);
+      this.consumeMomentum();
+      this.heavyCd = this.game.cheats.isOn('noCooldown') ? 0 : C.heavyCd;
+      const base = S.tiers[tier];
+      if (base.tag) this.game.ui.toast(base.tag + '！');
+      if (this.stance === 'thrust') {
+        // 戳棍：远距离突刺（可攻击空中敌人）
+        this.attackStage = 3;
+        this.attackData = Object.assign({}, base, { tier: tier, heavy: true, thrust: true });
+        this.attackT = base.dur;
+        this.yaw = this.aimYaw();
+        const fv = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+        this.vel.x += fv.x * base.dash;
+        this.vel.z += fv.z * base.dash;
+        WK.audio.play('whoosh');
+      } else {
+        // 立棍：撑棍腾空
+        this.startVault(Object.assign({}, base, { tier: tier, heavy: true }));
       }
+    }
+
+    startVault(data) {
+      const V = WK.CFG.player.stances.pillar.vault;
+      this.vaultT = V.riseT + V.hangT;
+      this.vaultHit = false;
+      this.vaultData = data;
+      this.yaw = this.aimYaw();
+      this.vel.x *= 0.3;
+      this.vel.z *= 0.3;
+      WK.audio.play('vault');
+      this.dustPuff(0.8);
     }
 
     updateAttack(dt, wish) {
@@ -488,16 +590,23 @@ window.WK = window.WK || {};
       const p = 1 - this.attackT / w.dur;
       this.yaw = this.aimYaw(); // 出招朝向目标/镜头
       if (p >= w.activeStart && p <= w.activeEnd) {
-        this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, heavy: this.attackStage === 3 });
+        if (w.thrust) {
+          this.game.combat.playerThrust(this, w);
+        } else if (w.heavy) {
+          this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, heavy: true, guardBreak: w.guardBreak });
+        } else {
+          this.game.combat.playerMelee(this, { dmg: w.dmg, range: w.range, arc: w.arc, kb: w.kb, light: true, launch: w.launch, launchVel: w.launchVel });
+        }
       }
       if (this.attackT <= 0) {
-        if (this.attackStage === 3) {
-          this.game.combat.playerSlam(this, w.aoe, w.dmg, w.kb); // 重击落地震击
+        if (this.attackStage === 3 && w.heavy && !w.thrust) {
+          // 劈棍重击落地震击（震荡波/破防随棍势等级）
+          this.game.combat.playerSlam(this, w.aoe, w.dmg, w.kb, { shockwave: w.shockwave, guardBreak: w.guardBreak });
         }
         this.attackStage = -1;
         this.attackT = 0;
         this.attackData = null;
-        if (this.comboBuffer && this.combo < 2) {
+        if (this.comboBuffer && this.combo < 3 && !w.heavy) {
           this.startLight(this.combo + 1);
         } else {
           this.combo = 0;
@@ -524,7 +633,6 @@ window.WK = window.WK || {};
     updateParry(dt) {
       const C = WK.CFG.player.parry;
       const p = this.pos;
-      // 反弹远程攻击
       for (const pr of this.game.projectiles) {
         if (pr.owner !== 'enemy' || pr.parried || pr.done) continue;
         const d = Math.hypot(pr.pos.x - p.x, pr.pos.z - p.z);
@@ -533,7 +641,6 @@ window.WK = window.WK || {};
           if (ang < C.arc / 2) pr.reflect();
         }
       }
-      // 近身推打
       for (const e of this.game.enemies) {
         if (e.dead || this.parryHitSet.has(e.id)) continue;
         const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
@@ -557,9 +664,10 @@ window.WK = window.WK || {};
       const k = Math.min(1, C.accel * dt);
       this.vel.x += (target.x - this.vel.x) * k;
       this.vel.z += (target.z - this.vel.z) * k;
+      const vaultRising = this.vaultT > WK.CFG.player.stances.pillar.vault.hangT;
       if (this.isFlying) {
         this.vel.y += (target.y - this.vel.y) * k;
-      } else {
+      } else if (!vaultRising) {
         this.vel.y -= C.gravity * dt;
       }
 
@@ -684,6 +792,7 @@ window.WK = window.WK || {};
       this.attackT = 0;
       this.rollT = 0;
       this.parryT = 0;
+      this.vaultT = 0;
       this.state = 'idle';
       this.chargeT = 0;
       WK.audio.play('death');
@@ -700,7 +809,10 @@ window.WK = window.WK || {};
       this.hurtT = 0;
       this.rollT = 0;
       this.parryT = 0;
+      this.vaultT = 0;
       this.chargeT = 0;
+      this.momentum = 0;
+      this.stance = 'smash';
       this.meditating = false;
       this.meditateT = 0;
       this.state = 'idle';
@@ -727,7 +839,7 @@ window.WK = window.WK || {};
       // 手臂（蓄力/格挡/攻击时被覆盖）
       this.armL.rotation.x = -swing * 0.55;
       this.armL.rotation.z = 0.06;
-      if (this.attackT <= 0 && this.state !== 'charge' && this.parryT <= 0) {
+      if (this.attackT <= 0 && this.state !== 'charge' && this.parryT <= 0 && this.vaultT <= 0) {
         this.armR.rotation.x = swing * 0.45;
         this.armR.rotation.z = -0.08;
       }
@@ -745,11 +857,38 @@ window.WK = window.WK || {};
       this.tail.rotation.z = Math.sin(t * 3) * 0.18;
       this.tail.rotation.x = Math.sin(t * 2.2) * 0.1;
 
+      // 满棍势金色光环
+      if (this.aura) {
+        const full = this.momentum >= WK.CFG.player.momentum.max;
+        this.aura.visible = full;
+        if (full) {
+          this.aura.position.set(this.pos.x, this.pos.y + 1.2, this.pos.z);
+          const s = 2.2 + Math.sin(t * 6) * 0.3;
+          this.aura.scale.set(s, s * 0.6, 1);
+          if (Math.random() < dt * 16) {
+            this.world.sparks.spawn(
+              this.pos.x + U.rand(-0.7, 0.7), this.pos.y + U.rand(0.2, 1.6), this.pos.z + U.rand(-0.7, 0.7),
+              0, 1.2, 0, 0.7, new THREE.Color(1, 0.85, 0.4), -0.3, 1.5
+            );
+          }
+        }
+      }
+
       // 死亡倒下
       if (this.dead) {
-        const target = 1.45;
-        this.body.rotation.z = U.damp(this.body.rotation.z, target, 6, dt);
+        this.body.rotation.z = U.damp(this.body.rotation.z, 1.45, 6, dt);
         this.root.position.y = this.pos.y - 0.2;
+        return;
+      }
+
+      // 立棍腾空姿态：棍撑地、身体空中蓄势旋转
+      if (this.vaultT > 0) {
+        this.staffPivot.rotation.x = Math.PI;
+        this.staffPivot.rotation.z = 0;
+        this.armR.rotation.x = -2.1;
+        this.legL.rotation.x = -0.8;
+        this.legR.rotation.x = 0.6;
+        this.body.rotation.y += dt * 10;
         return;
       }
 
@@ -769,7 +908,7 @@ window.WK = window.WK || {};
 
       // ---- 蓄力姿态 ----
       if (this.state === 'charge') {
-        const c = U.clamp(this.chargeT / WK.CFG.player.maxCharge, 0, 1);
+        const c = U.clamp(this.chargeT / WK.CFG.player.stances.smash.maxCharge, 0, 1);
         this.staffPivot.rotation.x = U.lerp(-0.6, 0.1, c);
         this.staffPivot.rotation.z = -0.15 - c * 0.55;
         this.armR.rotation.x = U.lerp(0, -2.35, c);
@@ -787,7 +926,7 @@ window.WK = window.WK || {};
       // ---- 棍花格挡姿态 ----
       if (this.parryT > 0) {
         this.staffPivot.rotation.x = -1.25;
-        this.staffPivot.rotation.z += dt * 42; // 棍花快速旋转
+        this.staffPivot.rotation.z += dt * 42;
         this.armR.rotation.x = -1.9;
         if (Math.random() < dt * 14) {
           this.game.world.sparks.spawn(
@@ -809,23 +948,41 @@ window.WK = window.WK || {};
         const w = this.attackData;
         const p = U.clamp(1 - this.attackT / w.dur, 0, 1);
         const sp2 = this.staffPivot;
-        if (this.attackStage === 3) {
-          if (w.full) {
-            // 蓄满强化横扫：周身 360° 旋扫
+        if (this.attackStage === 3 && w.heavy) {
+          if (w.thrust) {
+            // 戳棍：棒前指 + 身体前倾突刺
+            sp2.rotation.x = U.lerp(-0.6, Math.PI / 2, U.easeOutQuad(p));
+            sp2.rotation.z = 0;
+            this.armR.rotation.x = U.lerp(0, -2.6, U.easeOutQuad(p));
+            this.body.rotation.x = U.lerp(0, -0.3, U.easeOutQuad(p));
+          } else if (w.tier === 1) {
+            // 劈棍 1 格：快速横扫
+            const e = U.easeOutQuad(p);
+            sp2.rotation.x = U.lerp(-0.6, 1.7, e);
+            sp2.rotation.z = U.lerp(0.6, -0.6, e);
+            this.armR.rotation.x = U.lerp(0, -1.0, e);
+          } else if (w.tier === 3) {
+            // 劈棍 3 格：震荡波回旋
             this.body.rotation.y = -p * Math.PI * 2;
-            sp2.rotation.x = U.lerp(-0.5, 1.3, U.easeOutQuad(p));
-            sp2.rotation.z = U.lerp(0.45, -0.45, p);
-            this.armR.rotation.x = U.lerp(-1.6, 0.3, U.easeOutQuad(p));
+            sp2.rotation.x = U.lerp(-0.5, 1.2, U.easeOutQuad(p));
+            sp2.rotation.z = U.lerp(0.5, -0.4, p);
+            this.armR.rotation.x = U.lerp(-1.5, 0.3, U.easeOutQuad(p));
           } else {
-            // 重击：举过头顶 → 奋力下劈
+            // 劈棍 0/2 格：举过头顶 → 奋力下劈（2 格为蓄力破防劈）
             const q = U.clamp((p - 0.28) / 0.72, 0, 1);
             const e = U.easeOutQuad(q);
             sp2.rotation.x = q > 0 ? U.lerp(0.15, 1.45, e) : U.lerp(-0.6, 0.15, U.easeOutQuad(U.clamp(p / 0.28, 0, 1)));
             sp2.rotation.z = -0.1;
             this.armR.rotation.x = q > 0 ? U.lerp(-2.1, 0.7, e) : U.lerp(0, -2.1, U.easeOutQuad(U.clamp(p / 0.28, 0, 1)));
           }
+        } else if (this.attackStage === 3) {
+          // 轻击第四段：挑空（上挑）
+          const e = U.easeOutQuad(p);
+          sp2.rotation.x = U.lerp(0.2, 2.4, e);
+          sp2.rotation.z = 0.1;
+          this.armR.rotation.x = U.lerp(-0.6, -1.4, e);
         } else {
-          // 轻击：三段方向交替横扫
+          // 轻击 1/2/3 段：方向交替横扫（第三段大横扫）
           const dir = this.attackStage % 2 === 0 ? 1 : -1;
           const e = U.easeOutQuad(p);
           sp2.rotation.x = U.lerp(-0.6, 1.9, e);
@@ -840,7 +997,7 @@ window.WK = window.WK || {};
       }
 
       // 空中收腿
-      if (!this.grounded && this.rollT <= 0 && this.attackT <= 0 && this.parryT <= 0) {
+      if (!this.grounded && this.rollT <= 0 && this.attackT <= 0 && this.parryT <= 0 && this.vaultT <= 0) {
         this.legL.rotation.x = -0.5;
         this.legR.rotation.x = 0.45;
       }

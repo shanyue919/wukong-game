@@ -51,6 +51,9 @@ window.WK = window.WK || {};
       this.throwT = 0;
       this.runPhase = 0;
       this.materials = [];
+      // 挑空状态（第四段轻击挑空 / 立棍等）
+      this.airborne = false;
+      this.velY = 0;
 
       this.buildMesh();
       this.buildHpBar();
@@ -82,6 +85,19 @@ window.WK = window.WK || {};
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, 0.5, 63, 7);
       this.hpTex.needsUpdate = true;
+    }
+
+    /* ---------- 挑空（第四段轻击挑空，石卫按 launchScale 减半） ---------- */
+    setAirborne(vel) {
+      if (this.dead) return;
+      const scale = this.cfg.launchScale !== undefined ? this.cfg.launchScale : 1;
+      this.airborne = true;
+      this.velY = vel * scale;
+      this.vel.set(0, 0, 0);      // 清空水平速度，保证垂直挑空
+      this.knockVel.set(0, 0, 0);
+      if (this.state === 'windup') { this.state = 'chase'; this.windupT = 0; this.windupRanged = false; }
+      this.staggerT = Math.max(this.staggerT, 0.15);
+      WK.audio.play('launch');
     }
 
     /* ---------- 冰封 ---------- */
@@ -130,6 +146,23 @@ window.WK = window.WK || {};
         this.frozenT -= dt;
         if (this.frozenT <= 0) this.setFrozenTint(false);
         this.integrate(dt, new THREE.Vector3(), 0);
+        this.updateModel(dt, 0);
+        return;
+      }
+
+      // 挑空浮空：竖直物理 + 落地硬直（浮空期间跳过 AI）
+      if (this.airborne) {
+        this.velY -= 22 * dt;
+        this.pos.y += this.velY * dt;
+        const gh = this.world.heightAt(this.pos.x, this.pos.z);
+        if (this.pos.y <= gh) {
+          this.pos.y = gh;
+          this.airborne = false;
+          this.velY = 0;
+          this.staggerT = Math.max(this.staggerT, 0.25);
+          this.game.world.dust.burst(new THREE.Vector3(this.pos.x, this.pos.y + 0.2, this.pos.z), new THREE.Color(0.6, 0.56, 0.48), 10, 3, 0.5, 1, 6);
+        }
+        this.root.position.copy(this.pos);
         this.updateModel(dt, 0);
         return;
       }
@@ -310,7 +343,7 @@ window.WK = window.WK || {};
         this.game.world.dust.burst(new THREE.Vector3(this.pos.x, this.pos.y + 0.3, this.pos.z), new THREE.Color(0.6, 0.58, 0.5), 22, 5, 1, 2, 8);
         this.game.combat.addShake(0.65);
         if (nowDist < C.aoe + 0.8 && !this.world.rayBlocked(this.pos.x, this.pos.y + 1, this.pos.z, player.pos.x, player.pos.y + 1, player.pos.z, 0.5)) {
-          this.game.combat.enemyHitPlayer(this, C.dmg);
+          this.game.combat.enemyHitPlayer(this, C.dmg, null, { ground: true }); // 地面砸击（立棍腾空可躲）
         }
       }
     }
@@ -333,7 +366,8 @@ window.WK = window.WK || {};
     }
 
     /* ---------- 受击 ---------- */
-    takeHit(dmg, dir, kb) {
+    takeHit(dmg, dir, kb, opts) {
+      opts = opts || {};
       if (this.dead) return false;
       this.hp -= dmg;
       this.flashT = 0.16;
@@ -342,7 +376,15 @@ window.WK = window.WK || {};
         this.knockVel.x += dir.x * (kb || 3);
         this.knockVel.z += dir.z * (kb || 3);
       }
-      if ((kb || 0) >= 1) {
+      if (opts.guardBreak) {
+        // 破防：长硬直 + 强制打断前摇 + 更强击退
+        this.staggerT = Math.max(this.staggerT, 0.9);
+        this.knockVel.x += (dir ? dir.x : 0) * 6;
+        this.knockVel.z += (dir ? dir.z : 0) * 6;
+        if (this.state === 'windup') { this.state = 'chase'; this.windupT = 0; this.windupRanged = false; }
+        this.atkCd = Math.max(this.atkCd, 1.0);
+        WK.audio.play('guardBreak');
+      } else if ((kb || 0) >= 1) {
         // 受击硬直：轻击短暂硬直，重击硬直更长并可打断前摇
         this.staggerT = Math.max(this.staggerT, kb >= 6 ? 0.3 : 0.13);
         if (kb >= 6 && this.state === 'windup') {
@@ -609,7 +651,7 @@ window.WK = window.WK || {};
       const dist = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
       if (!this.lungeHit && dist < 2.4 && this.game.state === 'playing') {
         this.lungeHit = true;
-        this.game.combat.enemyHitPlayer(this, this.cfg.dmg);
+        this.game.combat.enemyHitPlayer(this, this.cfg.dmg, null, { ground: true }); // 地面撕咬（立棍腾空可躲）
       }
     }
     origUpdate.call(this, dt);

@@ -51,6 +51,7 @@ window.WK = window.WK || {};
         '<button class="tbtn" id="tb-jump">跳</button>' +
         '<button class="tbtn" id="tb-parry">棍</button>' +
         '<button class="tbtn" id="tb-lock">锁</button>' +
+        '<button class="tbtn" id="tb-stance">式</button>' +
         '<button class="tbtn" id="tb-spell1">定</button>' +
         '<button class="tbtn" id="tb-spell2">分</button>' +
         '<button class="tbtn" id="tb-heal">息</button>' +
@@ -72,6 +73,7 @@ window.WK = window.WK || {};
       bindBtn('#tb-jump', () => input.simulateKey('Space', true), () => input.simulateKey('Space', false));
       bindBtn('#tb-parry', () => input.simulateKey('KeyR', true), () => input.simulateKey('KeyR', false));
       bindBtn('#tb-lock', () => input.simulateKey('KeyQ', true), () => input.simulateKey('KeyQ', false));
+      bindBtn('#tb-stance', () => input.simulateKey('KeyX', true), () => input.simulateKey('KeyX', false));
       bindBtn('#tb-spell1', () => input.simulateKey('KeyC', true), () => input.simulateKey('KeyC', false));
       bindBtn('#tb-spell2', () => input.simulateKey('KeyE', true), () => input.simulateKey('KeyE', false));
       bindBtn('#tb-heal', () => input.simulateKey('KeyB', true), () => input.simulateKey('KeyB', false));
