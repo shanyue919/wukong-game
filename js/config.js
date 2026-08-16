@@ -21,7 +21,10 @@ window.WK = window.WK || {};
       waterY: 0.55,         // 水面高度
       fogColor: 0xa9c6d8,
       fogNear: 45,
-      fogFar: 175
+      fogFar: 175,
+      treeCount: 70,        // 树木数量（实例化渲染）
+      rockCount: 34,        // 散落岩石数量
+      bambooCount: 26       // 竹林数量
     },
     player: {
       hp: 100, mp: 100, mpRegen: 5,

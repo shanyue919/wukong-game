@@ -11,13 +11,20 @@ const FILES = ['config.js', 'util.js', 'audio.js', 'input.js', 'particles.js', '
 for (const f of FILES) vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', f), 'utf8'), sandbox, { filename: f });
 const WK = sandbox.window.WK;
 const game = WK.createHeadlessGame();
-let draws = 0, tris = 0, instanced = 0, instCount = 0;
+const w = game.world;
+console.log('treeTrunks:', w.treeTrunks ? w.treeTrunks.count : 'none');
+console.log('foliage layers:', (w.foliage || []).map(f => f ? f.count : 0).join(','));
+console.log('bamboo:', w.bambooStems ? w.bambooStems.count : 'none');
+console.log('rocksInst:', w.rocksInst ? w.rocksInst.count : 'none');
+console.log('grass:', w.grass ? w.grass.count : 'none', 'pebbles:', w.pebbles ? w.pebbles.count : 'none');
+console.log('mountains:', w.mountains ? w.mountains.count : 'none', 'sky:', w.sky ? 'yes' : 'none');
+console.log('enemies:', game.enemies.length);
+let meshes = 0, groups = 0, inst = 0;
+game.scene.traverse((o) => { if (o.isInstancedMesh) inst++; else if (o.isMesh || o.isPoints || o.isSprite || o.isLine) meshes++; if (o.isGroup) groups++; });
+console.log('regular meshes:', meshes, 'instanced:', inst, 'groups:', groups, 'total draws:', meshes + inst);
+let tris = 0;
 game.scene.traverse((o) => {
-  if (o.isMesh || o.isPoints || o.isSprite || o.isLine) draws++;
-  if (o.isMesh && o.geometry) {
-    const pos = o.geometry.attributes.position;
-    if (pos) tris += Math.floor(pos.count / 3);
-    if (o.isInstancedMesh) { instanced++; instCount += o.count; }
-  }
+  if (o.isMesh && o.geometry && o.geometry.attributes.position) tris += Math.floor(o.geometry.attributes.position.count / 3);
 });
-console.log('DRAW ' + draws + ' TRI ' + Math.round(tris / 1000) + 'k INSTANCED-MESHES ' + instanced + ' INSTANCE-COUNT ' + instCount);
+console.log('DRAW ' + (meshes + inst) + ' TRI ' + Math.round(tris / 1000) + 'k INSTANCED ' + inst);
+
