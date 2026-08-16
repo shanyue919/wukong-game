@@ -96,6 +96,7 @@ window.WK = window.WK || {};
         '<button class="tbtn small" id="tb-cheat">F1</button>' +
         '<button class="tbtn small" id="tb-set">&#9881;</button>' +
         '<button class="tbtn small" id="tb-layout">排</button>' +
+        '<button class="tbtn small" id="tb-codex">图</button>' +
         '<button class="tbtn" id="tb-light">攻</button>' +
         '<button class="tbtn" id="tb-heavy">重</button>' +
         '<button class="tbtn" id="tb-roll">闪</button>' +
@@ -157,6 +158,7 @@ window.WK = window.WK || {};
         bindBtn('#tb-treasure', () => input.simulateKey('KeyY', true), () => input.simulateKey('KeyY', false));
         bindBtn('#tb-treasure-use', () => input.simulateKey('KeyT', true), () => input.simulateKey('KeyT', false));
         bindBtn('#tb-layout', () => this.toggleLayout(), null);
+        bindBtn('#tb-codex', () => input.simulateKey('KeyG', true), () => input.simulateKey('KeyG', false));
 
       // ---- 摇杆 + 视角（多点触控，按 identifier 跟踪）----
       layer.addEventListener('touchstart', (e) => {

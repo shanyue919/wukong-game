@@ -427,3 +427,5 @@ body.touch-mode .tbtn#tb-spell1.no-mana, body.touch-mode .tbtn#tb-spell2.no-mana
   padding: 18px; z-index: 46; color: #e8dfc8;
 }
 .key-row .key-val { min-width: 60px; }
+
+#tb-codex { left: 70px; top: 10px; }
