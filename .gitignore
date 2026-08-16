@@ -4,3 +4,7 @@ node_modules/
 test/shot-*.png
 *.log
 .DS_Store
+
+.edge-*/
+bench.log
+

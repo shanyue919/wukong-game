@@ -17,10 +17,10 @@ for ($a = 1; $a -le $Attempts; $a++) {
   $before = if (Test-Path $logFile) { (Get-Content $logFile).Count } else { 0 }
   $prof = Join-Path $root ".edge-bench-$Name-$a"
   $shot = Join-Path $root "test\shot-bench-$Name.png"
-  # 数组形式传参：避免 PowerShell 对 URL 中 & 的拼接破坏
-  $args = @('--headless=new', '--disable-gpu', "--window-size=$Width,$Height",
+  # 数组形式传参：避免 PowerShell 对 URL 中 & 的拼接破坏（$args 是自动变量，不可用）
+  $edgeArgs = @('--headless=new', '--disable-gpu', "--window-size=$Width,$Height",
     '--virtual-time-budget=15000', "--user-data-dir=$prof", "--screenshot=$shot", $url)
-  & $edge @args 2>&1 | Out-Null
+  & $edge @edgeArgs 2>&1 | Out-Null
   # 轮询 bench.log 等待信标（最长 40 秒）
   $got = $false
   for ($w = 0; $w -lt 40; $w++) {
