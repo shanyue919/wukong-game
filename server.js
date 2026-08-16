@@ -25,9 +25,12 @@ const MIME = {
 };
 
 const server = http.createServer(function (req, res) {
-  // 基准数据信标：/__bench?fps=..&draw=..&tri=..&q=.. 记录到 stdout（后台任务日志可读）
+  // 基准数据信标：/__bench?fps=..&draw=..&tri=..&q=.. 记录到 stdout 与 bench.log
   if ((req.url || '').indexOf('/__bench') === 0) {
     console.log('[bench] ' + req.url);
+    try {
+      fs.appendFileSync(path.join(ROOT, 'bench.log'), Date.now() + ' ' + req.url + '\n');
+    } catch (e2) {}
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*' });
     res.end();
     return;

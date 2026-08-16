@@ -22,8 +22,11 @@ window.WK = window.WK || {};
       this._lockExitTimer = null;
       // 性能监控 / 基准模式（F3 帧率表；?bench=1 输出基准数据到 DOM）
       this.fpsMeterOn = false;
-      this.bench = { enabled: false, frames: 0, t0: 0, done: false };
+      this.bench = { enabled: false, frames: 0, t0: 0, done: false, renderMsSum: 0 };
       this.qualityTier = 'auto'; // 画质分级（自动/高/中/低）
+      // bench 参数须在 startLoop 之前解析（决定帧驱动方式）
+      const qEarly = this.queryParams();
+      if (qEarly.bench) this.bench.enabled = true;
       this.settings = new WK.Settings();
       this.settings.load();
 
@@ -111,7 +114,6 @@ window.WK = window.WK || {};
       if (q.autostart) this.startGame(false);
       if (q.cheats) this.cheats.togglePanel(true);
       if (q.help) this.ui.toggleHelp(true);
-      if (q.bench) this.bench.enabled = true;
     }
 
     queryParams() {
@@ -430,18 +432,27 @@ window.WK = window.WK || {};
     startLoop() {
       const self = this;
       let last = 0;
-      const loop = (t) => {
-        requestAnimationFrame(loop);
-        let dt = (t - last) / 1000;
-        last = t;
-        if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
-        if (dt > 0.05) dt = 0.05;
+      // 单帧推进：update + render + 基准统计（真实时间用 Date.now，不受虚拟时钟影响）
+      const tick = (dt) => {
         self.fpsFrames++;
         self.fpsTimer += dt;
         if (self.fpsTimer >= 0.5) { self.fps = self.fpsFrames / self.fpsTimer; self.fpsFrames = 0; self.fpsTimer = 0; }
-        self.update(dt);
-        if (self.renderer) self.renderer.render(self.scene, self.camera);
-        // 基准模式：用真实时间（Date.now 不受虚拟时钟影响）统计渲染吞吐
+        try {
+          self.update(dt);
+          if (self.renderer) {
+            const t0 = Date.now();
+            self.renderer.render(self.scene, self.camera);
+            if (self.bench.enabled && !self.bench.done) self.bench.renderMsSum += (Date.now() - t0);
+          }
+        } catch (err) {
+          if (!self._errSent) {
+            self._errSent = true;
+            try {
+              const ei = new Image();
+              ei.src = 'http://127.0.0.1:8080/__bench?probe=loop-error&msg=' + encodeURIComponent(String((err && err.message) || err).slice(0, 140));
+            } catch (e7) {}
+          }
+        }
         if (self.bench.enabled && !self.bench.done) {
           self.bench.frames++;
           if (self.bench.frames === 1) self.bench.t0 = Date.now();
@@ -449,8 +460,9 @@ window.WK = window.WK || {};
             self.bench.done = true;
             const secs = (Date.now() - self.bench.t0) / 1000;
             const fps = secs > 0 ? 360 / secs : 0;
+            const rms = self.bench.renderMsSum / self.bench.frames;
             const info = self.renderer ? self.renderer.info.render : { calls: 0, triangles: 0 };
-            const txt = fps.toFixed(1) + ' fps | ' + info.calls + ' draw | ' + Math.round(info.triangles / 1000) + 'k tri | q=' + self.qualityTier;
+            const txt = fps.toFixed(1) + ' fps | ' + rms.toFixed(1) + 'ms/render | ' + info.calls + ' draw | ' + Math.round(info.triangles / 1000) + 'k tri | q=' + self.qualityTier;
             document.title = 'BENCH ' + txt;
             const el = document.createElement('div');
             el.id = 'bench-result';
@@ -459,13 +471,28 @@ window.WK = window.WK || {};
             // 基准数据信标：发往本地服务器（Image 信标无 CORS 限制，服务器记录到日志）
             try {
               const img = new Image();
-              img.src = 'http://127.0.0.1:8080/__bench?fps=' + fps.toFixed(1) +
+              img.src = 'http://127.0.0.1:8080/__bench?fps=' + fps.toFixed(1) + '&rms=' + rms.toFixed(1) +
                 '&draw=' + info.calls + '&tri=' + Math.round(info.triangles / 1000) + '&q=' + self.qualityTier;
             } catch (e2) {}
           }
         }
       };
-      requestAnimationFrame(loop);
+      if (self.bench.enabled) {
+        // 基准模式：setTimeout 驱动（虚拟时间下确定性推进；--screenshot 模式下 RAF 只触发一次）
+        // 16ms 步进 = 60fps 名义节奏：fps 反映"能否持续 60 帧"，rms 反映真实单帧渲染开销
+        const benchLoop = () => { tick(1 / 60); setTimeout(benchLoop, 16); };
+        setTimeout(benchLoop, 16);
+      } else {
+        const loop = (t) => {
+          requestAnimationFrame(loop);
+          let dt = (t - last) / 1000;
+          last = t;
+          if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
+          if (dt > 0.05) dt = 0.05;
+          tick(dt);
+        };
+        requestAnimationFrame(loop);
+      }
     }
 
     onResize() {
